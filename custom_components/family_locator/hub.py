@@ -1,0 +1,772 @@
+"""Core logic: members, setup links, OwnTracks webhooks, live status."""
+
+from __future__ import annotations
+
+import base64
+import html
+import json
+import logging
+import math
+import re
+import secrets
+import time
+import zlib
+from collections import deque
+from typing import Any
+from urllib.parse import quote
+
+import aiohttp
+from aiohttp import web
+
+from homeassistant.components import webhook
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.helpers.storage import Store
+from homeassistant.util import slugify
+
+from .const import (
+    BACKFILL_SECONDS,
+    CONF_MOVE_SPEED_MPH,
+    CONF_RETENTION_DAYS,
+    DB_DIR,
+    DB_FILE,
+    DEFAULT_MOVE_SPEED_MPH,
+    DEFAULT_RETENTION_DAYS,
+    DOMAIN,
+    INVITE_HOURS,
+    MODE_MOVE,
+    MODE_SIGNIFICANT,
+    SIGNAL_MEMBER_ADDED,
+    SIGNAL_MEMBER_UPDATED,
+    STALE_MINUTES,
+    STATUS_LIVE,
+    STATUS_LOCATION_OFF,
+    STATUS_NO_SIGNAL,
+    STATUS_ONLINE,
+    STATUS_PHONE_DEAD,
+    STATUS_STATIONARY,
+    STATUS_WAITING,
+    ANSWER_SECONDS,
+    RECHECK_SECONDS,
+    STOP_MINUTES,
+    STORAGE_KEY,
+    STORAGE_VERSION,
+    WATCH_DEFAULT_MINUTES,
+)
+from .crypto import decrypt_payload, encrypt_payload, new_key
+from .db import PointDB
+from .page import render_page
+
+_LOGGER = logging.getLogger(__name__)
+
+KMH_TO_MPH = 0.621371
+
+SIGNIFICANT_CFG = {
+    "monitoring": MODE_SIGNIFICANT,
+    "locatorInterval": 120,       # Android: fix every 2 min (balanced power)
+    "locatorDisplacement": 50,
+}
+MOVE_CFG = {
+    "monitoring": MODE_MOVE,
+    "moveModeLocatorInterval": 2,   # Android: GPS fix every 2 s (fine enough to tell a crash from braking)
+    "locatorInterval": 5,           # iOS: publish at least every 5 s
+    "locatorDisplacement": 15,      # iOS: or every 15 m (about every 1-2 s at road speed)
+}
+
+
+class FamilyLocator:
+    """The running Family Locator service."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.db = PointDB(hass.config.path(DB_DIR, DB_FILE))
+        self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self.data: dict[str, Any] = {"members": {}, "invites": {}}
+        self.last: dict[str, dict[str, Any]] = {}
+        self._recent: dict[str, deque] = {}
+        self._pending: dict[str, list[dict[str, Any]]] = {}
+        self.watch_until: dict[str, float] = {}
+        self._rechecked: dict[str, float] = {}   # when we last woke the phone's Home Assistant app
+        self._unreachable: dict[str, float] = {}  # phone didn't answer a check since this time
+        self.drive: dict[str, dict[str, Any]] = {}  # drive home by road, per member
+        self._driving_q: set[str] = set()
+        self._started = time.time()  # app readings restored at startup aren't real check-ins
+        self.safety = None
+
+    # ---------- settings ----------
+    @property
+    def retention_days(self) -> int:
+        return int(self.entry.options.get(CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS))
+
+    @property
+    def move_mph(self) -> float:
+        return float(self.entry.options.get(CONF_MOVE_SPEED_MPH, DEFAULT_MOVE_SPEED_MPH))
+
+    @property
+    def members(self) -> dict[str, dict[str, Any]]:
+        return self.data["members"]
+
+    # ---------- lifecycle ----------
+    async def async_load(self) -> None:
+        from .safety import CrashWatch  # noqa: PLC0415
+
+        self.safety = CrashWatch(self)
+        stored = await self._store.async_load()
+        if stored:
+            self.data = {"members": stored.get("members", {}), "invites": stored.get("invites", {})}
+        for mid, m in self.members.items():
+            self._register_member_hook(mid, m)
+            latest = await self.hass.async_add_executor_job(self.db.latest, mid)
+            if latest:
+                self.last[mid] = latest
+            pts = await self.hass.async_add_executor_job(self.db.recent, mid, 900)
+            self._recent[mid] = deque(pts, maxlen=200)
+        now = time.time()
+        for token, inv in list(self.data["invites"].items()):
+            if inv["expires"] > now and not inv.get("used"):
+                self._register_invite_hook(token)
+            else:
+                self.data["invites"].pop(token)
+        await self._save()
+
+    async def async_unload(self) -> None:
+        if self.safety:
+            self.safety.unload()
+        for m in self.members.values():
+            webhook.async_unregister(self.hass, m["webhook_id"])
+        for token in self.data["invites"]:
+            webhook.async_unregister(self.hass, _invite_hook_id(token))
+        await self.hass.async_add_executor_job(self.db.close)
+
+    async def _save(self) -> None:
+        await self._store.async_save(self.data)
+
+    async def async_housekeeping(self) -> None:
+        """Expire invites, prune old points, end finished live-watch sessions."""
+        now = time.time()
+        changed = False
+        for token, inv in list(self.data["invites"].items()):
+            if inv["expires"] <= now or inv.get("used"):
+                await self._drop_invite(token)
+                changed = True
+        if changed:
+            await self._save()
+        for mid, until in list(self.watch_until.items()):
+            if until <= now:
+                self.watch_until.pop(mid)
+                if not self._is_moving(mid):
+                    self._set_mode(mid, MODE_SIGNIFICANT)
+        if self.safety:
+            self.safety.tick(now)
+        for mid, m in self.members.items():
+            self._maybe_recheck(mid, m, now)
+            self._maybe_drive_home(mid, now)
+            async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+
+    # ---------- the Home Assistant app on the same phone ----------
+    def _companion(self, m: dict[str, Any]) -> tuple[str | None, float | None, int | None, float | None]:
+        """The member's Home Assistant app on the same phone: (notify service, last time it reported).
+
+        OwnTracks can't be asked for a location from outside, but the Home Assistant app can be
+        woken up. If it answers, the phone is on and working, so a parked phone stays "at home".
+        """
+        st = self.hass.states.get(m.get("person") or "")
+        if st is None:
+            return None, None, None, None
+        ent_reg = er.async_get(self.hass)
+        dev_reg = dr.async_get(self.hass)
+        for trk in st.attributes.get("device_trackers", []):
+            e = ent_reg.async_get(trk)
+            if not e or e.platform != "mobile_app" or not e.device_id:
+                continue
+            alive = batt = batt_t = None
+            for ent in er.async_entries_for_device(ent_reg, e.device_id):
+                if ent.domain != "sensor" or not ent.entity_id.endswith(
+                    ("_battery_level", "_battery_state", "_wifi_connection", "_last_update_trigger")
+                ):
+                    continue
+                s = self.hass.states.get(ent.entity_id)
+                if s is None or s.state == "unavailable":
+                    continue
+                t = s.last_reported.timestamp()
+                if t <= self._started + 120:
+                    continue  # restored at startup, not a real report
+                alive = max(alive or 0.0, t)
+                if ent.entity_id.endswith("_battery_level"):
+                    try:
+                        batt, batt_t = int(float(s.state)), s.last_updated.timestamp()
+                    except ValueError:
+                        pass
+            svc = None
+            dev = dev_reg.async_get(e.device_id)
+            for cand in (trk.split(".", 1)[1], slugify(dev.name_by_user or dev.name or "") if dev else ""):
+                if cand and self.hass.services.has_service("notify", f"mobile_app_{cand}"):
+                    svc = f"mobile_app_{cand}"
+                    break
+            return svc, alive, batt, batt_t
+        return None, None, None, None
+
+    def _checked_at(self, mid: str) -> float | None:
+        """Latest sign of life from this phone: an OwnTracks report or the Home Assistant app."""
+        p = self.last.get(mid)
+        _svc, alive, _b, _bt = self._companion(self.members[mid])
+        times = [t for t in ((p or {}).get("tst"), alive) if t]
+        return max(times) if times else None
+
+    def battery(self, mid: str) -> tuple[int | None, bool]:
+        """Newest battery reading from either app, and whether it's charging."""
+        p = self.last.get(mid) or {}
+        _svc, _alive, cb, cbt = self._companion(self.members[mid])
+        charging = p.get("bs") in (2, 3)
+        if cb is not None and (p.get("batt") is None or (cbt or 0) > p.get("tst", 0)):
+            return cb, charging
+        return p.get("batt"), charging
+
+    @callback
+    def _maybe_recheck(self, mid: str, m: dict[str, Any], now: float) -> None:
+        """Parked and quiet? Wake the Home Assistant app on that phone and see if it answers."""
+        p = self.last.get(mid)
+        if not p or self._is_moving(mid) or m.get("mode") == MODE_MOVE:
+            return
+        if now < self._started + 180:
+            return  # let Home Assistant finish starting; readings restored at startup don't count
+        checked = self._checked_at(mid) or 0
+        sent = self._rechecked.get(mid, 0)
+        if sent and checked >= sent:
+            self._rechecked.pop(mid, None)      # it answered
+            self._unreachable.pop(mid, None)
+            sent = 0
+        if sent and now - sent >= ANSWER_SECONDS:
+            self._unreachable.setdefault(mid, sent)  # asked and heard nothing back
+        if now - checked < RECHECK_SECONDS or (sent and now - sent < RECHECK_SECONDS):
+            return
+        svc, _alive, _b, _bt = self._companion(m)
+        if not svc:
+            return
+        self._rechecked[mid] = now
+        _LOGGER.debug("Rechecking %s through %s", mid, svc)
+        self.hass.async_create_task(
+            self.hass.services.async_call("notify", svc, {"message": "command_update_sensors"}, blocking=False)
+        )
+
+    # ---------- drive home by road ----------
+    ROUTERS = (
+        "https://router.project-osrm.org/route/v1/driving/",
+        "https://routing.openstreetmap.de/routed-car/route/v1/driving/",
+    )
+
+    @callback
+    def _maybe_drive_home(self, mid: str, now: float) -> None:
+        """Keep a by-road distance and time home for anyone who isn't home."""
+        p = self.last.get(mid)
+        home = self.hass.states.get("zone.home")
+        if not p or home is None or mid in self._driving_q:
+            return
+        hlat, hlon = home.attributes.get("latitude"), home.attributes.get("longitude")
+        if hlat is None or hlon is None:
+            return
+        if _meters(p, {"lat": hlat, "lon": hlon}) <= float(home.attributes.get("radius", 100)) + 50:
+            self.drive.pop(mid, None)
+            return
+        cur = self.drive.get(mid)
+        if cur:
+            moved = _meters(p, cur)
+            if moved < 300 and now - cur["at"] < 3600:
+                return  # same spot, still good
+            if now - cur["at"] < 60:
+                return  # on the move: at most once a minute
+        self._driving_q.add(mid)
+        self.hass.async_create_task(self._drive_home(mid, dict(p), hlat, hlon))
+
+    async def _drive_home(self, mid: str, p: dict[str, Any], hlat: float, hlon: float) -> None:
+        session = async_get_clientsession(self.hass)
+        try:
+            for base in self.ROUTERS:
+                url = f"{base}{p['lon']:.5f},{p['lat']:.5f};{hlon:.5f},{hlat:.5f}?overview=false"
+                try:
+                    async with session.get(
+                        url, timeout=aiohttp.ClientTimeout(total=12),
+                        headers={"User-Agent": "FamilyLocator (Home Assistant custom integration)"},
+                    ) as r:
+                        if r.status != 200:
+                            continue
+                        j = await r.json(content_type=None)
+                except (aiohttp.ClientError, TimeoutError, ValueError):
+                    continue
+                if j.get("code") == "Ok" and j.get("routes"):
+                    rt = j["routes"][0]
+                    self.drive[mid] = {
+                        "lat": p["lat"], "lon": p["lon"], "at": time.time(),
+                        "miles": round(rt["distance"] / 1609.34, 1), "minutes": round(rt["duration"] / 60),
+                    }
+                    async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+                    return
+            _LOGGER.debug("No road route home for %s right now", mid)
+        finally:
+            self._driving_q.discard(mid)
+
+    async def async_prune(self) -> None:
+        removed = await self.hass.async_add_executor_job(self.db.prune, self.retention_days)
+        if removed:
+            _LOGGER.debug("Pruned %s old points", removed)
+
+    # ---------- URLs ----------
+    async def async_public_url(self, webhook_id: str) -> str:
+        """Public URL for a webhook: Nabu Casa cloudhook, else the external URL."""
+        try:
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            if "cloud" in self.hass.config.components and cloud.async_active_subscription(self.hass):
+                return await cloud.async_get_or_create_cloudhook(self.hass, webhook_id)
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Cloudhook not available, using external URL", exc_info=True)
+        base = get_url(self.hass, allow_internal=False, allow_ip=False, prefer_external=True)
+        return f"{base}{webhook.async_generate_path(webhook_id)}"
+
+    async def _delete_cloudhook(self, webhook_id: str) -> None:
+        try:
+            from homeassistant.components import cloud  # noqa: PLC0415
+
+            if "cloud" in self.hass.config.components and cloud.async_is_logged_in(self.hass):
+                await cloud.async_delete_cloudhook(self.hass, webhook_id)
+        except Exception:  # noqa: BLE001
+            pass
+
+    # ---------- members & invites ----------
+    async def async_add_member(self, name: str, kid: bool = False, person: str | None = None) -> dict[str, Any]:
+        base = slugify(name) or "member"
+        mid, n = base, 2
+        while mid in self.members:
+            mid, n = f"{base}_{n}", n + 1
+        m = {
+            "id": mid,
+            "name": name.strip(),
+            "tid": _initials(name),
+            "kid": bool(kid),
+            "person": person,
+            "webhook_id": secrets.token_hex(24),
+            "created": int(time.time()),
+            "mode": MODE_SIGNIFICANT,
+            "platform": None,
+            "connected": False,
+            "device_status": None,
+        }
+        self.members[mid] = m
+        self._recent[mid] = deque(maxlen=200)
+        self._register_member_hook(mid, m)
+        await self._save()
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_ADDED, mid)
+        return m
+
+    async def async_update_member(self, mid: str, **changes: Any) -> dict[str, Any]:
+        m = self.members[mid]
+        for key in ("name", "kid", "person"):
+            if key in changes and changes[key] is not None:
+                m[key] = changes[key]
+        if "name" in changes and changes["name"]:
+            m["tid"] = _initials(changes["name"])
+        await self._save()
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+        return m
+
+    async def async_remove_member(self, mid: str, delete_history: bool = True) -> None:
+        m = self.members.pop(mid)
+        webhook.async_unregister(self.hass, m["webhook_id"])
+        await self._delete_cloudhook(m["webhook_id"])
+        for token, inv in list(self.data["invites"].items()):
+            if inv["member"] == mid:
+                await self._drop_invite(token)
+        if delete_history:
+            await self.hass.async_add_executor_job(self.db.delete_member, mid)
+        self.last.pop(mid, None)
+        await self._save()
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+        reg = dr.async_get(self.hass)
+        if dev := reg.async_get_device(identifiers={(DOMAIN, mid)}):
+            reg.async_remove_device(dev.id)
+
+    async def async_create_invite(self, mid: str, hours: int = INVITE_HOURS) -> dict[str, Any]:
+        """New one-time setup link. Re-inviting also rotates the phone's secret."""
+        m = self.members[mid]
+        for token, inv in list(self.data["invites"].items()):
+            if inv["member"] == mid:
+                await self._drop_invite(token)
+        if m.get("connected"):
+            # New phone / reinstall: issue a fresh secret so the old one stops working.
+            webhook.async_unregister(self.hass, m["webhook_id"])
+            await self._delete_cloudhook(m["webhook_id"])
+            m["webhook_id"] = secrets.token_hex(24)
+            m["connected"] = False
+            self._register_member_hook(mid, m)
+        # A fresh end-to-end key with every link. It travels only in the link's #fragment, which
+        # browsers never send to a server, so no relay (Nabu Casa, Cloudflare) ever sees it.
+        m["enc_key"] = new_key()
+        m["enc_on"] = False
+        token = secrets.token_urlsafe(18)
+        inv = {"member": mid, "created": int(time.time()), "expires": int(time.time() + hours * 3600), "used": False}
+        self.data["invites"][token] = inv
+        self._register_invite_hook(token)
+        await self._save()
+        url = await self.async_public_url(_invite_hook_id(token))
+        return {"token": token, "url": f"{url}#k={m['enc_key']}", "expires": inv["expires"], "member": mid}
+
+    async def async_revoke_invites(self, mid: str) -> None:
+        for token, inv in list(self.data["invites"].items()):
+            if inv["member"] == mid:
+                await self._drop_invite(token)
+        await self._save()
+
+    async def _drop_invite(self, token: str) -> None:
+        self.data["invites"].pop(token, None)
+        hook = _invite_hook_id(token)
+        webhook.async_unregister(self.hass, hook)
+        await self._delete_cloudhook(hook)
+
+    @callback
+    def _register_member_hook(self, mid: str, m: dict[str, Any]) -> None:
+        webhook.async_register(
+            self.hass, DOMAIN, f"Family Locator: {m['name']}", m["webhook_id"],
+            self._handle_location_hook, local_only=False, allowed_methods=("POST", "PUT"),
+        )
+
+    @callback
+    def _register_invite_hook(self, token: str) -> None:
+        webhook.async_register(
+            self.hass, DOMAIN, "Family Locator setup link", _invite_hook_id(token),
+            self._handle_invite_hook, local_only=False, allowed_methods=("GET", "HEAD"),
+        )
+
+    # ---------- setup page ----------
+    async def _handle_invite_hook(self, hass: HomeAssistant, webhook_id: str, request: web.Request) -> web.Response:
+        token = webhook_id.removeprefix("fljoin_")
+        inv = self.data["invites"].get(token)
+        ua = request.headers.get("User-Agent", "")
+        if not inv or inv["expires"] <= time.time() or inv.get("used") or inv["member"] not in self.members:
+            return web.Response(text=render_page(None, None, ua), content_type="text/html")
+        m = self.members[inv["member"]]
+        url = await self.async_public_url(m["webhook_id"])
+        cfg = self.owntracks_config(m, url)
+        raw = json.dumps(cfg, separators=(",", ":")).encode()
+        # OwnTracks wants standard, padded Base64, URL-encoded (+ / = must survive the query string).
+        # The page adds the encryption key from the link's #fragment before building its own link.
+        link = "owntracks:///config?inline=" + quote(base64.b64encode(raw).decode(), safe="")
+        return web.Response(text=render_page(m, link, ua, cfg), content_type="text/html")
+
+    def _waypoints(self) -> list[dict[str, Any]]:
+        out = []
+        for st in self.hass.states.async_all("zone"):
+            lat, lon = st.attributes.get("latitude"), st.attributes.get("longitude")
+            if lat is None or lon is None or st.attributes.get("passive"):
+                continue
+            out.append({
+                "_type": "waypoint",
+                "desc": st.attributes.get("friendly_name", st.entity_id),
+                "lat": lat, "lon": lon,
+                "rad": int(st.attributes.get("radius", 100)),
+                "tst": 1_700_000_000 + (zlib.crc32(st.entity_id.encode()) % 10_000_000),
+            })
+        return out
+
+    def owntracks_config(self, m: dict[str, Any], url: str) -> dict[str, Any]:
+        cfg = {
+            "_type": "configuration",
+            "mode": 3,                      # HTTP
+            "url": url,
+            "deviceId": "phone",
+            "username": m["id"],
+            "tid": m["tid"],
+            "auth": False,
+            "cmd": True,
+            "remoteConfiguration": True,
+            "allowRemoteLocation": True,
+            "pubExtendedData": True,
+            "extendedData": True,
+            "ping": 15,
+            "autostartOnBoot": True,
+            "ignoreStaleLocations": 0,
+            "ignoreInaccurateLocations": 0,
+            "downgrade": 0,
+            "waypoints": self._waypoints(),
+            **SIGNIFICANT_CFG,
+        }
+        return cfg
+
+    # ---------- incoming locations ----------
+    async def _handle_location_hook(self, hass: HomeAssistant, webhook_id: str, request: web.Request) -> web.Response:
+        mid = next((k for k, m in self.members.items() if m["webhook_id"] == webhook_id), None)
+        if mid is None:
+            return web.json_response([])
+        m = self.members[mid]
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response([])
+        msgs = body if isinstance(body, list) else [body]
+        key = m.get("enc_key")
+        clear: list[Any] = []
+        for msg in msgs:
+            if isinstance(msg, dict) and msg.get("_type") == "encrypted":
+                if not key:
+                    continue
+                try:
+                    inner = json.loads(decrypt_payload(key, msg.get("data", "")))
+                except Exception:  # noqa: BLE001 - wrong key or tampered message
+                    _LOGGER.warning("Family Locator: couldn't decrypt a message for %s (wrong key?)", mid)
+                    continue
+                if not m.get("enc_on"):
+                    m["enc_on"] = True
+                    await self._save()
+                clear.extend(inner if isinstance(inner, list) else [inner])
+            elif m.get("enc_on"):
+                # This phone encrypts. Refuse anything unencrypted in its name.
+                _LOGGER.warning("Family Locator: ignored an unencrypted message for %s", mid)
+            else:
+                clear.append(msg)
+        msgs = clear
+        ua = request.headers.get("User-Agent", "")
+        if not m.get("platform"):
+            m["platform"] = "ios" if ("iOS" in ua or "Darwin" in ua or "CFNetwork" in ua) else ("android" if "ndroid" in ua else None)
+
+        changed = False
+        for msg in msgs:
+            if not isinstance(msg, dict):
+                continue
+            t = msg.get("_type")
+            if t in ("location", "transition") and "lat" in msg and "lon" in msg:
+                if await self._add_point(mid, msg):
+                    changed = True
+                if t == "transition" and msg.get("event") == "leave" and int(time.time()) - int(msg.get("tst") or 0) < BACKFILL_SECONDS:
+                    # Leaving a place usually means a trip is starting: go live right away.
+                    # The command rides back on this same reply, so iPhones switch instantly.
+                    self._set_mode(mid, MODE_MOVE)
+            elif t == "status":
+                m["device_status"] = msg
+                if not m.get("platform"):
+                    m["platform"] = "ios" if "iOS" in msg else ("android" if "android" in msg else None)
+                changed = True
+        if not m.get("connected"):
+            m["connected"] = True
+            for token, inv in list(self.data["invites"].items()):
+                if inv["member"] == mid:
+                    inv["used"] = True
+                    await self._drop_invite(token)
+            changed = True
+        if changed:
+            await self._save()
+            async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+        out = self._reply(mid)
+        if out and key and m.get("enc_on"):
+            out = [{"_type": "encrypted", "data": encrypt_payload(key, json.dumps(out, separators=(",", ":")))}]
+        return web.json_response(out)
+
+    async def _add_point(self, mid: str, msg: dict[str, Any]) -> bool:
+        now = int(time.time())
+        try:
+            tst = int(msg.get("tst") or now)
+            p = {
+                "tst": tst,
+                "lat": float(msg["lat"]), "lon": float(msg["lon"]),
+                "acc": _num(msg.get("acc")), "vel": _num(msg.get("vel")),
+                "alt": _num(msg.get("alt")), "cog": _num(msg.get("cog")),
+                "batt": _int(msg.get("batt")), "bs": _int(msg.get("bs")),
+                "conn": msg.get("conn"),
+                "trig": msg.get("t") or msg.get("event"),
+                "received": now,
+                "backfilled": 1 if now - tst > BACKFILL_SECONDS else 0,
+            }
+        except (TypeError, ValueError):
+            return False
+        if not await self.hass.async_add_executor_job(self.db.add, mid, p):
+            return False
+        prev = self.last.get(mid)
+        if prev is None or p["tst"] >= prev["tst"]:
+            self.last[mid] = p
+        self._unreachable.pop(mid, None)   # we just heard from it
+        self._rechecked.pop(mid, None)
+        if not p["backfilled"]:
+            recent = self._recent.setdefault(mid, deque(maxlen=200))
+            prev = recent[-1] if recent and recent[-1]["tst"] < p["tst"] else None
+            recent.append(p)
+            if self.safety:
+                self.safety.on_point(mid, prev, p)
+            self._auto_mode(mid, p)
+        return True
+
+    # ---------- Move / battery-saver switching ----------
+    def _mph(self, p: dict[str, Any] | None) -> float:
+        if not p or p.get("vel") is None:
+            return 0.0
+        return max(0.0, float(p["vel"])) * KMH_TO_MPH
+
+    def _is_moving(self, mid: str) -> bool:
+        cutoff = time.time() - STOP_MINUTES * 60
+        return any(self._mph(p) >= 5 for p in self._recent.get(mid, ()) if p["tst"] >= cutoff)
+
+    def _auto_mode(self, mid: str, p: dict[str, Any]) -> None:
+        m = self.members[mid]
+        if self._mph(p) >= self.move_mph:
+            self._set_mode(mid, MODE_MOVE)
+            return
+        if m.get("mode") == MODE_MOVE and self.watch_until.get(mid, 0) < time.time():
+            pts = [q for q in self._recent.get(mid, ()) if q["tst"] >= p["tst"] - STOP_MINUTES * 60]
+            # Stopped = barely moved for a few minutes (walking still counts as moving).
+            if pts and p["tst"] - pts[0]["tst"] >= (STOP_MINUTES - 1) * 60 and max(
+                _meters(pts[0], q) for q in pts
+            ) < 75 and all(self._mph(q) < 3 for q in pts):
+                self._set_mode(mid, MODE_SIGNIFICANT)
+
+    def _set_mode(self, mid: str, mode: int) -> None:
+        m = self.members.get(mid)
+        if m is None or m.get("mode") == mode:
+            return
+        m["mode"] = mode
+        cfg = {"_type": "configuration", **(MOVE_CFG if mode == MODE_MOVE else SIGNIFICANT_CFG)}
+        q = [c for c in self._pending.get(mid, []) if c.get("action") != "setConfiguration"]
+        q.append({"_type": "cmd", "action": "setConfiguration", "configuration": cfg})
+        self._pending[mid] = q
+        self.hass.async_create_task(self._save())
+
+    def watch(self, mid: str, minutes: int = WATCH_DEFAULT_MINUTES) -> None:
+        """Someone is watching this person live: high accuracy for a while."""
+        self.watch_until[mid] = time.time() + minutes * 60
+        self._set_mode(mid, MODE_MOVE)
+        q = self._pending.setdefault(mid, [])
+        if not any(c.get("action") == "reportLocation" for c in q):
+            q.append({"_type": "cmd", "action": "reportLocation"})
+
+    def _reply(self, mid: str) -> list[dict[str, Any]]:
+        out = self._pending.pop(mid, [])
+        # Share everyone else's latest position so the OwnTracks map shows the family too.
+        for other, om in self.members.items():
+            if other == mid or other not in self.last:
+                continue
+            lp = self.last[other]
+            topic = f"owntracks/{other}/phone"
+            out.append({"_type": "card", "name": om["name"], "tid": om["tid"], "topic": topic})
+            out.append({
+                "_type": "location", "topic": topic, "tid": om["tid"],
+                "lat": lp["lat"], "lon": lp["lon"], "tst": lp["tst"],
+                **({"acc": int(lp["acc"])} if lp.get("acc") is not None else {}),
+                **({"vel": int(lp["vel"])} if lp.get("vel") is not None else {}),
+                **({"batt": lp["batt"]} if lp.get("batt") is not None else {}),
+            })
+        return out
+
+    # ---------- status ----------
+    def status(self, mid: str) -> dict[str, Any]:
+        m = self.members[mid]
+        p = self.last.get(mid)
+        now = time.time()
+        if not p:
+            return {"status": STATUS_WAITING, "age": None}
+        age = now - p["tst"]
+        mph = self._mph(p)
+        ds = m.get("device_status") or {}
+        ios = ds.get("iOS") or {}
+        # How long a silence is normal right now. In live mode the phone reports every 10-15 s,
+        # so a couple of missed minutes means it lost signal. While moving in battery-saver mode,
+        # iPhones report at most every 5 min and Android every ~2 min.
+        live_now = m.get("mode") == MODE_MOVE and not any(
+            c.get("action") == "setConfiguration" for c in self._pending.get(mid, [])
+        )
+        if live_now:
+            quiet_ok = 120
+        elif mph >= 5:
+            quiet_ok = 7 * 60 if m.get("platform") == "ios" else 5 * 60
+        else:
+            quiet_ok = STALE_MINUTES * 60
+        batt, _charging = self.battery(mid)
+        lost = STATUS_PHONE_DEAD if batt is not None and batt <= 5 else STATUS_NO_SIGNAL
+        has_app = self._companion(m)[0] is not None
+        if ios.get("locationManagerAuthorizationStatus") in (1, 2):
+            st = STATUS_LOCATION_OFF
+        elif (live_now or mph >= 5) and age > quiet_ok:
+            st = lost
+        elif mid in self._unreachable:
+            st = lost                  # we checked on the phone and it didn't answer
+        elif age <= STALE_MINUTES * 60:
+            if live_now or (mph >= 2 and age < 120):
+                st = STATUS_LIVE if live_now else STATUS_ONLINE
+            elif mph < 2 and age > 600:
+                st = STATUS_STATIONARY
+            else:
+                st = STATUS_ONLINE
+        elif mph >= 5 or p.get("conn") == "o":
+            st = lost
+        elif not has_app and age > 12 * 3600:
+            st = lost                  # no Home Assistant app to check with: fall back to a long silence
+        else:
+            st = STATUS_STATIONARY
+        checked = self._checked_at(mid)
+        return {"status": st, "age": int(age), "mph": round(mph, 1), "checked": int(checked) if checked else None}
+
+    def member_info(self, mid: str) -> dict[str, Any]:
+        m = self.members[mid]
+        p = self.last.get(mid)
+        info = {
+            "id": mid, "name": m["name"], "tid": m["tid"], "kid": m.get("kid", False),
+            "person": m.get("person"), "platform": m.get("platform"),
+            "connected": m.get("connected", False), "mode": "move" if m.get("mode") == MODE_MOVE else "battery_saver",
+            "watching": self.watch_until.get(mid, 0) > time.time(),
+            "invite_pending": any(i["member"] == mid for i in self.data["invites"].values()),
+            "encrypted": bool(m.get("enc_on")),
+            **self.status(mid),
+        }
+        if p:
+            info["last"] = {k: p.get(k) for k in ("tst", "lat", "lon", "acc", "vel", "batt", "bs", "conn", "backfilled")}
+        return info
+
+
+def member_device_info(m: dict[str, Any]) -> DeviceInfo:
+    """One device per family member's phone, holding its location and battery."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, m["id"])},
+        name=m["name"],
+        manufacturer="OwnTracks",
+        model="Family Locator member",
+        entry_type=dr.DeviceEntryType.SERVICE,
+    )
+
+
+def _invite_hook_id(token: str) -> str:
+    return f"fljoin_{token}"
+
+
+def _initials(name: str) -> str:
+    parts = [w for w in re.split(r"\s+", name.strip()) if w]
+    if not parts:
+        return "FL"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[-1][0]).upper()
+
+
+def _meters(a: dict[str, Any], b: dict[str, Any]) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (a["lat"], a["lon"], b["lat"], b["lon"]))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 12_742_000 * math.asin(math.sqrt(h))
+
+
+def _num(v: Any) -> float | None:
+    try:
+        return None if v is None else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _int(v: Any) -> int | None:
+    try:
+        return None if v is None else int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def escape(s: str) -> str:
+    return html.escape(s, quote=True)

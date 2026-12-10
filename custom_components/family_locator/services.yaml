@@ -1,0 +1,17 @@
+watch:
+  fields:
+    member:
+      required: true
+      selector:
+        text:
+    minutes:
+      selector:
+        number:
+          min: 1
+          max: 240
+test_crash_alert:
+  fields:
+    member:
+      required: true
+      selector:
+        text:

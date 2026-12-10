@@ -1,0 +1,52 @@
+# Crash check
+
+<p align="center"><img src="../images/crash.jpg" width="45%" alt="Crash check"></p>
+
+## How it decides
+
+While someone is driving, their phone sends a GPS fix every few seconds. Family Locator looks for the pattern of a crash, not just a hard stop:
+
+1. The car was going **25 mph or faster**.
+2. Within **about 6 seconds** it's down to **5 mph or less**, which means a slowdown of at least **0.9 g**. Normal hard braking is usually 0.3–0.6 g.
+3. The GPS reading was good (within 40 m).
+4. **A minute later the phone is still stopped and within 100 m.** People who brake hard and drive on are never asked.
+
+Only then does it ask.
+
+What doesn't set it off:
+- **Traffic jams:** they slow down gradually.
+- **Hard braking:** too gentle, and the car keeps moving afterward.
+- **Dropping the phone:** GPS speed doesn't change when a phone falls.
+- **GPS jumps:** inaccurate readings are ignored.
+
+## What happens
+
+| Time | What happens |
+|---|---|
+| 0 s | The phone sounds an **alarm** (even on silent) and a voice asks **"Are you OK?"**. Big buttons appear: **I'm OK** / **Need help**. |
+| 30 s | A reminder alarm sounds. |
+| 60 s | No answer: **the other adults are alerted** with the person's name and location, and a notice appears in Home Assistant. |
+| Any time | **I'm OK** cancels everything. **Need help** alerts the family right away. |
+
+Every crash check also fires a Home Assistant event, `family_locator_crash`, so you can add your own actions (flash lights, announce on speakers, and so on).
+
+### Requirements
+- The **Home Assistant app** signed in on the driver's phone (for the alarm) and on the adults' phones (for the alert).
+- **iPhone:** allow **Critical Alerts** for the Home Assistant app, or the alarm follows the silent switch.
+- **Android:** the alarm plays on the alarm volume, so it sounds even when the ringer is off.
+
+## Testing it safely
+
+**Developer tools → Actions** → choose **Family Locator: Test crash alert** and type the person's id, or in YAML:
+
+```yaml
+action: family_locator.test_crash_alert
+data:
+  member: sam   # the person's id, shown in their tracker's attributes as member_id
+```
+
+The test runs the whole sequence but only on **that one phone**. Nobody else is alerted, and every message starts with "TEST".
+
+## Limits
+
+This is a helpful extra, **not an emergency service**. It needs the phone to have GPS, battery and signal, and it can't detect every kind of accident, such as a slow-speed one. In an emergency, call emergency services directly.

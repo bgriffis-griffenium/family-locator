@@ -1,0 +1,27 @@
+{
+  "domain": "family_locator",
+  "name": "Family Locator",
+  "after_dependencies": [
+    "cloud",
+    "zone"
+  ],
+  "codeowners": [
+    "@hurrell87"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "person",
+    "webhook"
+  ],
+  "documentation": "https://github.com/hurrell87/family-locator",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/hurrell87/family-locator/issues",
+  "requirements": [
+    "PyNaCl>=1.5.0"
+  ],
+  "single_config_entry": true,
+  "version": "0.2.0"
+}

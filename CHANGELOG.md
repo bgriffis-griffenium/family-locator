@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.2.0 (first public release)
+- End-to-end encryption for every phone set up with a link (new key per link, no downgrade).
+- Off-road aware trip lines: stretches away from roads are drawn exactly as recorded.
+- Crash check with alarm, spoken warning, 30 s reminder and 60 s family alert; safe test action.
+- "No signal" vs "Phone dead" using the Home Assistant app to check on quiet phones; near-live battery.
+- Drive time and distance home by road.
+- Driving / Walking status, saved place names, trips with filled-in no-signal gaps.
+- Smart alerts (arrives, leaves, not there by a time, chosen days).
+- One-time 24-hour setup links for iPhone and Android, kid accounts.
+- The map card loads automatically with the integration.
