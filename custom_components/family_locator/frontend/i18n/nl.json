@@ -342,5 +342,11 @@
  "{who} hasn't left {place} by {time}": "{who} is om {time} nog niet vertrokken van {place}",
  "{who} hasn't left {place} yet (it's {time})": "{who} is nog niet vertrokken van {place} (het is {time})",
  "{who} leaves {place}": "{who} vertrekt van {place}",
- "{who} left {place}": "{who} is vertrokken van {place}"
+ "{who} left {place}": "{who} is vertrokken van {place}",
+ "Got it": "Begrepen",
+ "Someone": "Iemand",
+ "TEST: Crash alert acknowledged": "TEST: Ongevalsmelding bevestigd",
+ "{name} got the test alert.": "{name} heeft de testmelding ontvangen.",
+ "{name} got the crash alert for {person} and is on it.": "{name} heeft de ongevalsmelding voor {person} gezien en is ermee bezig.",
+ "Crash alert: {name}": "Ongevalsmelding: {name}"
 }

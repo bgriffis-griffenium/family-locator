@@ -11,8 +11,10 @@ SIGNAL_MEMBER_ADDED = "family_locator_member_added"
 
 CONF_RETENTION_DAYS = "retention_days"
 CONF_MOVE_SPEED_MPH = "move_speed_mph"
+CONF_CRASH_CHECK = "crash_check"
 DEFAULT_RETENTION_DAYS = 90
 DEFAULT_MOVE_SPEED_MPH = 15
+DEFAULT_CRASH_CHECK = True
 
 INVITE_HOURS = 24
 STOP_MINUTES = 4            # below walking speed this long -> back to battery-saver

@@ -17,7 +17,8 @@
         "title": "Family Locator-Optionen",
         "data": {
           "retention_days": "Standortverlauf aufbewahren (Tage)",
-          "move_speed_mph": "Handys ab dieser Geschwindigkeit auf Live-Ortung umschalten (mph; 15 mph sind etwa 24 km/h)"
+          "move_speed_mph": "Handys ab dieser Geschwindigkeit auf Live-Ortung umschalten (mph; 15 mph sind etwa 24 km/h)",
+          "crash_check": "Unfallprüfung (fragt nach einem möglichen Unfall „Alles in Ordnung?“ und alarmiert dann die Familie)"
         }
       }
     }

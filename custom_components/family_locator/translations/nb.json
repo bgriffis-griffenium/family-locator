@@ -17,7 +17,8 @@
         "title": "Alternativer for Family Locator",
         "data": {
           "retention_days": "Behold posisjonshistorikk i (dager)",
-          "move_speed_mph": "Bytt telefoner til livesporing over denne hastigheten (mph; 15 mph er omtrent 24 km/t)"
+          "move_speed_mph": "Bytt telefoner til livesporing over denne hastigheten (mph; 15 mph er omtrent 24 km/t)",
+          "crash_check": "Ulykkessjekk (spør «Går det bra?» etter en mulig ulykke og varsler deretter familien)"
         }
       }
     }
