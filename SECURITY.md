@@ -108,3 +108,11 @@ positions, live-tracking switches) is encrypted the same way.
 ## Reporting a security problem
 
 Please open a private security advisory on GitHub (Security → Report a vulnerability) rather than a public issue.
+
+## People located without OwnTracks
+
+An admin can choose to locate someone with Google Maps location sharing, the Home Assistant app or another tracker
+instead of OwnTracks (see [docs/google-maps.md](docs/google-maps.md)). Their locations are **not** end-to-end
+encrypted by Family Locator: with Google Maps, Google has them first, and Home Assistant keeps a Google sign-in file
+(use a Google account made just for this). Family Locator shows this warning before anyone is switched, and the
+Phones list shows each person's source. Everyone on OwnTracks is unaffected.

@@ -32,3 +32,6 @@ STATUS_NO_SIGNAL = "no_signal"
 STATUS_PHONE_DEAD = "phone_dead"
 STATUS_LOCATION_OFF = "location_off"
 STATUS_WAITING = "waiting_for_phone"
+
+SOURCE_OWNTRACKS = "owntracks"  # otherwise a source is a device_tracker entity id
+SILENT_SECONDS = 12 * 3600  # trackers we can't wake (Google Maps): this long without news -> "No signal"

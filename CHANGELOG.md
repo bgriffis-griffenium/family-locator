@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+- **Choose how each person is located.** Besides OwnTracks, someone can be located by a tracker Home Assistant
+  already has: **Google Maps location sharing**, the **Home Assistant app**, or another GPS tracker on their person.
+  Pick it when adding them ("How to find them"), or later with **Phones → the person → Change source**. Trips are
+  kept when switching. People located this way need no setup link. (Idea and approach from **Family Map** by
+  @woody4165. Thank you! Also helps #1 and #8.)
+- **A warning before leaving OwnTracks.** Switching someone to Google Maps, the Home Assistant app or another tracker
+  first shows what they lose: no encryption on the phone, less accurate trips and alerts, no crash check, and for
+  Google Maps that it can stop when Google signs Home Assistant out.
+- The Phones list shows each person's source, and whether it's encrypted.
+- New guide: [docs/google-maps.md](docs/google-maps.md), to set up Google Maps location sharing.
+- **Address search follows your Home Assistant's country** instead of always searching the US. (From Family Map by @woody4165.)
+- Crash check and live mode stay OwnTracks-only; other trackers report too seldom for them.
+
 ## 0.3.0
 - **Permissions per login.** Admins can choose who each Home Assistant login sees on the map, whether it sees trip
   history (everyone's, only its own, or none) and whether it can follow someone live. Family Locator checks this

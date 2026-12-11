@@ -21,15 +21,16 @@ from aiohttp import web
 from homeassistant.components import webhook
 from homeassistant.const import UnitOfLength
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
-from homeassistant.util import slugify
+from homeassistant.util import dt as dt_util, slugify
 
 from .access import async_grandfather
 from .const import (
@@ -54,6 +55,8 @@ from .const import (
     STATUS_PHONE_DEAD,
     STATUS_STATIONARY,
     STATUS_WAITING,
+    SILENT_SECONDS,
+    SOURCE_OWNTRACKS,
     ANSWER_SECONDS,
     RECHECK_SECONDS,
     STOP_MINUTES,
@@ -101,6 +104,8 @@ class FamilyLocator:
         self._driving_q: set[str] = set()
         self._started = time.time()  # app readings restored at startup aren't real check-ins
         self.safety = None
+        self._src_unsub = None
+        self._sources: dict[str, str] = {}  # tracker entity -> member, for people not located by OwnTracks
 
     # ---------- settings ----------
     @property
@@ -144,9 +149,12 @@ class FamilyLocator:
                 self._register_invite_hook(token)
             else:
                 self.data["invites"].pop(token)
+        self._listen_sources()
         await self._save()
 
     async def async_unload(self) -> None:
+        if self._src_unsub:
+            self._src_unsub()
         if self.safety:
             self.safety.unload()
         for m in self.members.values():
@@ -363,6 +371,104 @@ class FamilyLocator:
         except Exception:  # noqa: BLE001
             pass
 
+    # ---------- where each person's location comes from ----------
+    # Idea and approach from Family Map by woody4165 (github.com/VicB3C/family-map), a project derived
+    # from Family Locator: instead of OwnTracks, a person can be located by a tracker Home Assistant
+    # already has, such as the Home Assistant app or Google Maps location sharing.
+    @staticmethod
+    def source_of(m: dict[str, Any]) -> str:
+        return m.get("source") or SOURCE_OWNTRACKS
+
+    def is_owntracks(self, m: dict[str, Any]) -> bool:
+        return self.source_of(m) == SOURCE_OWNTRACKS
+
+    def source_kind(self, tracker: str) -> str:
+        """google, app or other, from the integration that made the tracker."""
+        e = er.async_get(self.hass).async_get(tracker)
+        plat = e.platform if e else (tracker.split(".", 1)[1].split("_", 2)[0] if "." in tracker else "")
+        if plat == "google_maps" or tracker.startswith("device_tracker.google_maps_"):
+            return "google"
+        if plat == "mobile_app":
+            return "app"
+        return "other"
+
+    def source_candidates(self, mid: str) -> list[dict[str, Any]]:
+        """What could locate this person: their OwnTracks phone, and the GPS trackers on their Home Assistant person."""
+        m = self.members[mid]
+        out = [{
+            "id": SOURCE_OWNTRACKS, "kind": "owntracks", "name": "OwnTracks",
+            "ready": bool(m.get("connected")), "encrypted": True,
+            "last": (self.last.get(mid) or {}).get("tst") if self.is_owntracks(m) else None,
+        }]
+        st = self.hass.states.get(m.get("person") or "")
+        used = {self.source_of(o): oid for oid, o in self.members.items() if oid != mid}
+        for trk in (st.attributes.get("device_trackers", []) if st else []):
+            if trk.startswith(f"device_tracker.{DOMAIN}_"):
+                continue
+            ts = self.hass.states.get(trk)
+            if ts is None or ts.attributes.get("source_type") not in (None, "gps"):
+                continue
+            seen = _seen(ts)
+            out.append({
+                "id": trk, "kind": self.source_kind(trk),
+                "name": ts.attributes.get("friendly_name") or trk,
+                "ready": ts.state != "unavailable" and ts.attributes.get("latitude") is not None,
+                "encrypted": False, "last": int(seen) if seen else None,
+                "in_use_by": used.get(trk),
+            })
+        return out
+
+    async def async_set_source(self, mid: str, source: str) -> None:
+        """Locate this person from now on with OwnTracks or one of their Home Assistant trackers.
+
+        Their trips so far stay where they are, whichever source recorded them.
+        """
+        m = self.members[mid]
+        if source != SOURCE_OWNTRACKS:
+            self._set_mode(mid, MODE_SIGNIFICANT)  # don't leave their OwnTracks phone in live mode
+        self.watch_until.pop(mid, None)
+        self._rechecked.pop(mid, None)
+        self._unreachable.pop(mid, None)
+        m["source"] = source
+        m["source_kind"] = "owntracks" if source == SOURCE_OWNTRACKS else self.source_kind(source)
+        await self._save()
+        self._listen_sources()
+        if source != SOURCE_OWNTRACKS and (st := self.hass.states.get(source)):
+            await self._tracker_point(mid, st)  # show where it last saw them right away
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+
+    @callback
+    def _listen_sources(self) -> None:
+        self._sources = {self.source_of(m): mid for mid, m in self.members.items() if not self.is_owntracks(m)}
+        if self._src_unsub:
+            self._src_unsub()
+            self._src_unsub = None
+        if self._sources:
+            self._src_unsub = async_track_state_change_event(self.hass, list(self._sources), self._on_source_state)
+
+    @callback
+    def _on_source_state(self, event: Event[EventStateChangedData]) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        mid = self._sources.get(event.data["entity_id"])
+        # Coming back from unavailable is an old position restored at startup, not a new fix.
+        if mid and new and old and old.state != "unavailable":
+            self.hass.async_create_task(self._tracker_point(mid, new))
+
+    async def _tracker_point(self, mid: str, st: State) -> None:
+        a = st.attributes
+        if a.get("latitude") is None or a.get("longitude") is None:
+            return
+        seen = _seen(st)
+        speed = _num(a.get("speed"))  # m/s from the Home Assistant app; Google Maps has none
+        ok = await self._add_point(mid, {
+            "tst": int(seen or time.time()), "lat": a.get("latitude"), "lon": a.get("longitude"),
+            "acc": a.get("gps_accuracy"), "vel": speed * 3.6 if speed is not None else None,
+            "alt": a.get("altitude"), "cog": a.get("course"), "batt": a.get("battery_level"),
+            "bs": 2 if a.get("battery_charging") else None, "t": "tracker",
+        })
+        if ok:
+            async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+
     # ---------- members & invites ----------
     async def async_add_member(self, name: str, kid: bool = False, person: str | None = None) -> dict[str, Any]:
         base = slugify(name) or "member"
@@ -411,6 +517,7 @@ class FamilyLocator:
             await self.hass.async_add_executor_job(self.db.delete_member, mid)
         self.last.pop(mid, None)
         await self._save()
+        self._listen_sources()
         async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
         reg = dr.async_get(self.hass)
         if dev := reg.async_get_device(identifiers={(DOMAIN, mid)}):
@@ -564,6 +671,8 @@ class FamilyLocator:
                 continue
             t = msg.get("_type")
             if t in ("location", "transition") and "lat" in msg and "lon" in msg:
+                if not self.is_owntracks(m):
+                    continue  # someone switched this person to another tracker; the OwnTracks phone is ignored
                 if await self._add_point(mid, msg):
                     changed = True
                 if t == "transition" and msg.get("event") == "leave" and int(time.time()) - int(msg.get("tst") or 0) < BACKFILL_SECONDS:
@@ -618,7 +727,8 @@ class FamilyLocator:
             recent = self._recent.setdefault(mid, deque(maxlen=200))
             prev = recent[-1] if recent and recent[-1]["tst"] < p["tst"] else None
             recent.append(p)
-            if self.safety:
+            # Crash check needs OwnTracks' frequent reports; other trackers report too seldom for it.
+            if self.safety and self.is_owntracks(self.members[mid]):
                 self.safety.on_point(mid, prev, p)
             self._auto_mode(mid, p)
         return True
@@ -650,6 +760,8 @@ class FamilyLocator:
         m = self.members.get(mid)
         if m is None or m.get("mode") == mode:
             return
+        if not self.is_owntracks(m) and mode == MODE_MOVE:
+            return  # live mode is an OwnTracks setting; other trackers report at their own pace
         m["mode"] = mode
         cfg = {"_type": "configuration", **(MOVE_CFG if mode == MODE_MOVE else SIGNIFICANT_CFG)}
         q = [c for c in self._pending.get(mid, []) if c.get("action") != "setConfiguration"]
@@ -724,7 +836,7 @@ class FamilyLocator:
                 st = STATUS_ONLINE
         elif mph >= 5 or p.get("conn") == "o":
             st = lost
-        elif not has_app and age > 12 * 3600:
+        elif not has_app and age > SILENT_SECONDS:
             st = lost                  # no Home Assistant app to check with: fall back to a long silence
         else:
             st = STATUS_STATIONARY
@@ -740,7 +852,9 @@ class FamilyLocator:
             "connected": m.get("connected", False), "mode": "move" if m.get("mode") == MODE_MOVE else "battery_saver",
             "watching": self.watch_until.get(mid, 0) > time.time(),
             "invite_pending": any(i["member"] == mid for i in self.data["invites"].values()),
-            "encrypted": bool(m.get("enc_on")),
+            "encrypted": bool(m.get("enc_on")) and self.is_owntracks(m),
+            "source": self.source_of(m),
+            "source_kind": m.get("source_kind") or "owntracks",
             **self.status(mid),
         }
         if p:
@@ -776,6 +890,16 @@ def _meters(a: dict[str, Any], b: dict[str, Any]) -> float:
     lat1, lon1, lat2, lon2 = map(math.radians, (a["lat"], a["lon"], b["lat"], b["lon"]))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 12_742_000 * math.asin(math.sqrt(h))
+
+
+def _seen(st: State) -> float | None:
+    """When the tracker saw them there: Google Maps says so in last_seen, which can be a while ago."""
+    seen = st.attributes.get("last_seen")
+    if isinstance(seen, str):
+        seen = dt_util.parse_datetime(seen)
+    if seen is not None and getattr(seen, "tzinfo", None):
+        return seen.timestamp()
+    return st.last_updated.timestamp() if st.last_updated else None
 
 
 def _num(v: Any) -> float | None:

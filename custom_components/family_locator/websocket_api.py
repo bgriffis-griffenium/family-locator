@@ -11,7 +11,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from . import access
-from .const import DOMAIN, INVITE_HOURS, WATCH_DEFAULT_MINUTES
+from .const import DOMAIN, INVITE_HOURS, SOURCE_OWNTRACKS, WATCH_DEFAULT_MINUTES
 
 
 def _fl(hass: HomeAssistant):
@@ -22,7 +22,7 @@ def _fl(hass: HomeAssistant):
 def async_register_websocket(hass: HomeAssistant) -> None:
     for cmd in (
         ws_members, ws_track, ws_add, ws_update, ws_remove, ws_invite, ws_revoke, ws_watch,
-        ws_access_list, ws_access_set, ws_hidden_set,
+        ws_access_list, ws_access_set, ws_hidden_set, ws_sources, ws_set_source,
     ):
         websocket_api.async_register_command(hass, cmd)
 
@@ -78,6 +78,7 @@ async def ws_track(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None
     vol.Optional("kid", default=False): bool,
     vol.Optional("person"): vol.Any(str, None),
     vol.Optional("hours", default=INVITE_HOURS): vol.All(vol.Coerce(int), vol.Range(1, 168)),
+    vol.Optional("source", default=SOURCE_OWNTRACKS): str,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -85,9 +86,21 @@ async def ws_add(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     fl = _fl(hass)
     if fl is None:
         return _not_ready(connection, msg)
+    src = msg["source"]
     m = await fl.async_add_member(msg["name"], msg["kid"], msg.get("person"))
-    inv = await fl.async_create_invite(m["id"], msg["hours"])
-    connection.send_result(msg["id"], {"member": fl.member_info(m["id"]), "invite": inv})
+    if src == SOURCE_OWNTRACKS:
+        inv = await fl.async_create_invite(m["id"], msg["hours"])
+        return connection.send_result(msg["id"], {"member": fl.member_info(m["id"]), "invite": inv})
+    # Located by a tracker Home Assistant already has: no OwnTracks setup link.
+    cand = {c["id"]: c for c in fl.source_candidates(m["id"])}
+    if src not in cand or cand[src].get("in_use_by"):
+        await fl.async_remove_member(m["id"])
+        return connection.send_error(
+            msg["id"], "bad_source",
+            "That tracker isn't one of this person's, or it already locates someone else",
+        )
+    await fl.async_set_source(m["id"], src)
+    connection.send_result(msg["id"], {"member": fl.member_info(m["id"]), "invite": None})
 
 
 @websocket_api.websocket_command({
@@ -215,3 +228,43 @@ async def ws_hidden_set(hass: HomeAssistant, connection, msg: dict[str, Any]) ->
     fl.data["hidden"] = sorted(hidden)
     await fl.async_save()
     connection.send_result(msg["id"], {"hidden": fl.data["hidden"]})
+
+
+# Per-person location source. Idea from Family Map by woody4165 (github.com/VicB3C/family-map).
+@websocket_api.websocket_command({vol.Required("type"): "family_locator/sources", vol.Required("member"): str})
+@websocket_api.require_admin
+@callback
+def ws_sources(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    if msg["member"] not in fl.members:
+        return connection.send_error(msg["id"], "not_found", "Unknown member")
+    m = fl.members[msg["member"]]
+    connection.send_result(msg["id"], {
+        "current": fl.source_of(m), "person": m.get("person"), "sources": fl.source_candidates(msg["member"]),
+    })
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_locator/set_source",
+    vol.Required("member"): str,
+    vol.Required("source"): str,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_source(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    mid, src = msg["member"], msg["source"]
+    if mid not in fl.members:
+        return connection.send_error(msg["id"], "not_found", "Unknown member")
+    if src != SOURCE_OWNTRACKS:
+        cand = {c["id"]: c for c in fl.source_candidates(mid)}
+        if src not in cand:
+            return connection.send_error(msg["id"], "bad_source", "That tracker isn't one of this person's trackers")
+        if cand[src].get("in_use_by"):
+            return connection.send_error(msg["id"], "source_in_use", "That tracker already locates someone else")
+    await fl.async_set_source(mid, src)
+    connection.send_result(msg["id"], fl.member_info(mid))

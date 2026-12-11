@@ -144,6 +144,16 @@ When it's connected, the Phones list shows **Live** or **Online · 🔒 encrypte
 
 Got a new phone? Tap **New phone** next to the person and send them the fresh link. The old phone stops working right away.
 
+### Someone who won't install OwnTracks
+
+They can be located by a tracker Home Assistant already has instead: **Google Maps location sharing**, the
+**Home Assistant app**, or another GPS tracker on their person. When adding them, pick their profile and choose the
+tracker under **How to find them**. For someone already on the map, tap them in **Phones** → **Change source**.
+Family Locator first shows what they give up: no encryption on the phone, rougher trips, no crash check.
+Setup steps and a comparison: **[docs/google-maps.md](docs/google-maps.md)**.
+
+This option comes from **Family Map** by [@woody4165](https://github.com/woody4165).
+
 ## On your phone
 
 Home Assistant's phone apps can't show a live map as a home-screen widget, but you can get close:
@@ -207,6 +217,14 @@ See **[docs/troubleshooting.md](docs/troubleshooting.md)**. The most common fixe
 ## Map services used
 
 The map library (MapLibre) ships with the integration. The map uses free public services: Esri and OpenFreeMap map tiles, OpenStreetMap Nominatim for street names, and OSRM for road matching and drive times. They receive coordinates but no names. Please use them fairly. Details are in [SECURITY.md](SECURITY.md).
+
+## Credits
+
+- **Per-person location sources** (Google Maps location sharing and the Home Assistant app as alternatives to
+  OwnTracks) come from **Family Map** by [@woody4165](https://github.com/woody4165), a project derived from
+  Family Locator. Thank you for the idea, the approach and the collaboration!
+- Thanks to everyone who reported issues and suggested features: @iacsha, @rainman149, @HQOFIQ, @whistleon,
+  @richsimpson, @xgfreon and more.
 
 ## License
 

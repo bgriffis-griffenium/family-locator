@@ -1,4 +1,4 @@
-// Family Locator card v2.12.1  https://github.com/hurrell87/family-locator
+// Family Locator card v2.13.0  https://github.com/hurrell87/family-locator
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
@@ -7,6 +7,11 @@
   const ML_CSS = `/family_locator_static/maplibre-gl.css?v=${ML_VER}`;
   const COLORS = ['#4fd1ff', '#ff6bd6', '#ffb020', '#3ddc84', '#a78bfa', '#ff7a59', '#f9f871'];
   const EMPTY = { type: 'FeatureCollection', features: [] };
+  // Where a person's location comes from. Choosing a source per person is an idea from
+  // Family Map by woody4165 (github.com/VicB3C/family-map), a project derived from Family Locator.
+  const SRC = { owntracks: 'OwnTracks', google: 'Google Maps', app: 'Home Assistant app', other: 'Other tracker' };
+  const SRC_ICON = { owntracks: 'mdi:lock', google: 'mdi:google-maps', app: 'mdi:home-assistant', other: 'mdi:crosshairs-gps' };
+  const GMAPS_GUIDE = 'https://github.com/hurrell87/family-locator/blob/main/docs/google-maps.md';
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Parked and fine: the latest sign of life (OwnTracks or the phone's Home Assistant app). Otherwise the last location.
@@ -502,6 +507,13 @@
   .ph .dot.bad{background:#ffb020;box-shadow:0 0 6px #ffb020}
   .phx{padding:0 12px 10px 31px;display:flex;flex-direction:column;gap:8px}
   .phx .pw{text-align:left}
+  .srcopt.cur{border:1px solid rgba(61,220,132,.5);border-radius:14px}
+  .srcopt.off{opacity:.55;cursor:default}
+  .srcopt{background:rgba(255,255,255,.04);border-radius:14px}
+  .srcopt ha-icon{color:#4fd1ff}
+  .form.warn .wi{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;margin:4px 0}
+  .form.warn .wi ha-icon{flex:0 0 auto;--mdc-icon-size:20px}
+  .form.warn .fh ha-icon{--mdc-icon-size:22px;vertical-align:-4px}
   .crosshair{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;z-index:3;pointer-events:none;display:none;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.4),0 0 12px #4fd1ff}
   .crosshair::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#4fd1ff}
   .crosshair.show{display:block}
@@ -1510,7 +1522,7 @@
       if (!this._form) { this._drawPreview(); this._sig = ''; this._update(); return; }
       const k = this._form.kind;
       side.innerHTML = k === 'alert' ? this._alertFormHtml() : k === 'fladd' ? this._flAddFormHtml() : k === 'fllink' ? this._flLinkHtml()
-        : k === 'access' ? this._accessFormHtml() : k === 'acclist' ? this._accListHtml() : this._placeFormHtml();
+        : k === 'access' ? this._accessFormHtml() : k === 'acclist' ? this._accListHtml() : k === 'source' ? this._sourceFormHtml() : k === 'srcwarn' ? this._srcWarnHtml() : this._placeFormHtml();
       this._drawPreview();
     }
 
@@ -1541,7 +1553,7 @@
       }
       if (t.type === 'checkbox') { f[t.name] = t.checked; return; }
       f[t.name] = t.value;
-      if (e.type === 'change' && (t.name === 'type' || t.name === 'zone' || t.name === 'person' || t.name === 'seemode')) this._showForm();
+      if (e.type === 'change' && (t.name === 'type' || t.name === 'zone' || t.name === 'person' || t.name === 'seemode' || t.name === 'src')) this._showForm();
       if (t.name === 'radius') this._drawPreview();
     }
 
@@ -1553,7 +1565,7 @@
       f.err = null;
       this._showForm();
       try {
-        const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=us&q=' + encodeURIComponent(f.q.trim()));
+        const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5' + (/^[a-z]{2}$/i.test(this._hass.config.country || '') ? '&countrycodes=' + this._hass.config.country.toLowerCase() : '') + '&q=' + encodeURIComponent(f.q.trim()));
         f.results = r.ok ? await r.json() : [];
         if (!f.results.length) f.err = 'No matches. Try adding the city, or move the map to the spot and use the middle of the map.';
       } catch (e) {
@@ -1608,11 +1620,60 @@
           return this._showForm();
         }
       }
+      if (act === 'noop') return;
+      if (act === 'src-open') {
+        const m = (this._fl || []).find((x) => x.id === el.dataset.id);
+        if (!m) return;
+        this._form = { kind: 'source', mid: m.id, name: m.name, list: null };
+        this._showForm();
+        try {
+          const r = await h.callWS({ type: 'family_locator/sources', member: m.id });
+          if (this._form && this._form.kind === 'source') { this._form.list = r.sources; this._form.current = r.current; }
+        } catch (e) { if (this._form) this._form.err = 'Couldn\'t list the trackers: ' + ((e && e.message) || e); }
+        return this._showForm();
+      }
+      if (act === 'src-pick' && f && f.kind === 'source') {
+        const c = (f.list || []).find((x) => x.id === el.dataset.id);
+        if (!c) return;
+        if (c.kind !== 'owntracks') {
+          this._form = { kind: 'srcwarn', mode: 'set', mid: f.mid, name: f.name, src: c.id, kind2: c.kind, back: f };
+          return this._showForm();
+        }
+        try {
+          await h.callWS({ type: 'family_locator/set_source', member: f.mid, source: 'owntracks' });
+          this._flash = c.ready ? `${f.name.split(' ')[0]} is back on OwnTracks.` : `${f.name.split(' ')[0]} is set to OwnTracks. Tap their phone and choose Send link so they can connect it.`;
+          this._form = null;
+        } catch (e) { f.err = 'Couldn\'t switch: ' + ((e && e.message) || e); }
+        this._flAt = 0;
+        return this._showForm();
+      }
+      if (act === 'src-confirm' && f && f.kind === 'srcwarn' && !f.saving) {
+        f.saving = true;
+        f.err = null;
+        this._showForm();
+        try {
+          if (f.mode === 'add') {
+            const r = await h.callWS({ type: 'family_locator/add', name: f.name, kid: f.kid2, person: f.person, source: f.src });
+            await this._flLinkPerson(f.person, 'device_tracker.family_locator_' + r.member.id, true);
+            this._flash = `${f.name.split(' ')[0]} is on the map, located by ${SRC[f.kind2] || SRC.other}.`;
+          } else {
+            await h.callWS({ type: 'family_locator/set_source', member: f.mid, source: f.src });
+            this._flash = `${f.name.split(' ')[0]} is now located by ${SRC[f.kind2] || SRC.other}.`;
+          }
+          this._form = null;
+        } catch (e) { f.saving = false; f.err = 'That didn\'t work: ' + ((e && e.message) || e); }
+        this._flAt = 0;
+        return this._showForm();
+      }
       if (act === 'fl-toggle') { this._phonesOpen = !this._phonesOpen; this._sig = ''; return this._update(); }
       if (act === 'fl-row') { this._phoneOpen = this._phoneOpen === el.dataset.id ? null : el.dataset.id; this._sig = ''; return this._update(); }
       if (act === 'fl-add') { this._form = { kind: 'fladd', name: '', person: '', kid: false }; return this._showForm(); }
       if (act === 'fl-save' && f && !f.saving) {
         if (!String(f.name || '').trim()) { f.err = 'Type their name.'; return this._showForm(); }
+        if (f.person && f.src && f.src !== 'owntracks') {
+          this._form = { kind: 'srcwarn', mode: 'add', name: f.name.trim(), kid2: !!f.kid, person: f.person, src: f.src, kind2: this._trackerKind(f.src), back: f };
+          return this._showForm();
+        }
         f.saving = true;
         f.err = null;
         this._showForm();
@@ -1919,21 +1980,23 @@
       const rows = list.map((m) => {
         const plat = m.platform === 'ios' ? 'iPhone' : m.platform === 'android' ? 'Android' : '';
         const seen = m.last ? ago(m.last.tst * 1000) : '';
-        const st = (lbl[m.status] || m.status) + (m.invite_pending && !m.connected ? ' · link sent' : '');
+        const kind = m.source_kind || 'owntracks', ot = kind === 'owntracks';
+        const st = (m.status === 'waiting_for_phone' && !ot ? 'Waiting for tracker' : (lbl[m.status] || m.status)) + (ot && m.invite_pending && !m.connected ? ' · link sent' : '');
         const again = this._confirm === 'fll:' + m.id;
         const del = this._confirm === 'fl:' + m.id;
         // A row opens by itself while one of its buttons is waiting for "Tap again".
         const ro = this._phoneOpen === m.id || again || del;
         return `<div class="ph ${ro ? 'open' : ''}">
           <button class="phr" data-act="fl-row" data-id="${esc(m.id)}"><span class="dot ${ok(m) ? 'ok' : 'bad'}"></span><span class="pn">${esc(m.name)}</span><span class="pw">${esc([st, seen].filter(Boolean).join(' · '))}</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-          ${ro ? `<div class="phx"><div class="pw">${esc([plat, m.encrypted ? '🔒 encrypted' : 'not encrypted'].filter(Boolean).join(' · '))}</div><div class="row">
-            <button class="btn small ghost" data-act="fl-link" data-id="${esc(m.id)}">${again ? 'Tap again' : m.connected ? 'New phone' : 'Send link'}</button>
+          ${ro ? `<div class="phx"><div class="pw"><ha-icon icon="${SRC_ICON[kind] || SRC_ICON.other}" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc([SRC[kind] || SRC.other, ot ? plat : '', ot ? (m.encrypted ? '🔒 encrypted' : 'not encrypted yet') : 'not encrypted'].filter(Boolean).join(' · '))}</div><div class="row">
+            ${ot ? `<button class="btn small ghost" data-act="fl-link" data-id="${esc(m.id)}">${again ? 'Tap again' : m.connected ? 'New phone' : 'Send link'}</button>` : ''}
+            ${m.person ? `<button class="btn small ghost" data-act="src-open" data-id="${esc(m.id)}">Change source</button>` : ''}
             <button class="btn small ghost danger" data-act="fl-del" data-id="${esc(m.id)}">${del ? 'Tap again' : 'Remove'}</button></div></div>` : ''}
         </div>`;
       }).join('');
       html += `<div class="ddb">${rows || '<div class="empty">No phones yet. Tap “Add person” to send someone a setup link.</div>'}
         <div class="row"><button class="btn small ghost" data-act="fl-add">+ Add person</button><button class="btn small ghost" data-act="acc-others"><ha-icon icon="mdi:account-lock-outline"></ha-icon>Permissions</button></div>
-        <div class="hint">Tap a phone for New phone or Remove. Each person gets a one-time setup link for the free OwnTracks app (iPhone or Android). Links expire after 24 hours. “New phone” makes a fresh link and disconnects their old phone. Permissions covers wall displays and other logins.</div></div>`;
+        <div class="hint">Tap a phone for New phone, Change source or Remove. Each person gets a one-time setup link for the free OwnTracks app (iPhone or Android). Links expire after 24 hours. “New phone” makes a fresh link and disconnects their old phone. Permissions covers wall displays and other logins.</div></div>`;
       return html;
     }
 
@@ -2037,9 +2100,89 @@
         <label class="f">Their Home Assistant profile (optional)</label>
         <select class="in" name="person"><option value="">None, just show their phone on the map</option>${opts.map((p) => `<option value="${esc(p)}" ${f.person === p ? 'selected' : ''}>${esc(h.states[p].attributes.friendly_name || p)}</option>`).join('')}</select>
         <div class="hint">Pick their profile if they already have one here. They don't need a Home Assistant account to be on the map.</div>
+        ${this._srcPickerHtml(f)}
         <label class="chk"><input type="checkbox" name="kid" ${f.kid ? 'checked' : ''}>This is a kid</label>
         ${f.err ? `<div class="msg">${esc(f.err)}</div>` : ''}
-        <div class="row"><button class="btn ghost" data-act="cancel">Cancel</button><button class="btn" data-act="fl-save">${f.saving ? 'Creating…' : 'Create setup link'}</button></div>
+        <div class="row"><button class="btn ghost" data-act="cancel">Cancel</button><button class="btn" data-act="fl-save">${f.saving ? 'Adding…' : (f.src && f.src !== 'owntracks') ? 'Add ' + esc(String(f.name || 'person').trim().split(' ')[0] || 'person') : 'Create setup link'}</button></div>
+      </div>`;
+    }
+
+    // The GPS trackers on a Home Assistant person that could locate them instead of OwnTracks.
+    _personTrackers(pid) {
+      const h = this._hass, st = h.states[pid];
+      if (!st) return [];
+      return (st.attributes.device_trackers || []).filter((t) => !t.startsWith('device_tracker.family_locator_') && h.states[t]
+        && h.states[t].attributes.latitude != null && (h.states[t].attributes.source_type || 'gps') === 'gps')
+        .map((t) => ({ id: t, kind: this._trackerKind(t), name: h.states[t].attributes.friendly_name || t }));
+    }
+
+    _trackerKind(t) {
+      const e = this._hass.entities && this._hass.entities[t];
+      const plat = (e && e.platform) || '';
+      if (plat === 'google_maps' || t.startsWith('device_tracker.google_maps_')) return 'google';
+      if (plat === 'mobile_app') return 'app';
+      return 'other';
+    }
+
+    _srcPickerHtml(f) {
+      if (!f.person) return '';
+      const trk = this._personTrackers(f.person);
+      const first = esc(String(f.name || 'them').trim().split(' ')[0] || 'them');
+      const opts = [['owntracks', 'OwnTracks app with a setup link (most private and accurate)'], ...trk.map((t) => [t.id, `${SRC[t.kind]}: ${t.name}`])];
+      return `<label class="f">How to find ${first}</label>
+        <select class="in" name="src">${opts.map(([v, l]) => `<option value="${esc(v)}" ${(f.src || 'owntracks') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <div class="hint">${trk.some((t) => t.kind === 'google') ? '' : `No Google Maps tracker on this profile yet. <a href="${GMAPS_GUIDE}" target="_blank" rel="noopener">How to add one</a>.`}</div>`;
+    }
+
+    _sourceFormHtml() {
+      const f = this._form, first = esc(String(f.name).split(' ')[0]);
+      let rows = '<div class="empty">Looking for trackers…</div>';
+      if (f.err) rows = `<div class="msg">${esc(f.err)}</div>`;
+      else if (f.list) {
+        rows = f.list.map((c) => {
+          const cur = c.id === f.current;
+          const note = cur ? 'In use now' : c.in_use_by ? 'Already locates someone else' : !c.ready ? (c.kind === 'owntracks' ? 'Needs a setup link' : 'No location yet') : c.last ? 'Last report ' + ago(c.last * 1000) : '';
+          const off = !cur && (c.in_use_by || (!c.ready && c.kind !== 'owntracks'));
+          return `<button class="phr srcopt ${cur ? 'cur' : ''} ${off ? 'off' : ''}" data-act="${off || cur ? 'noop' : 'src-pick'}" data-id="${esc(c.id)}">
+            <ha-icon icon="${SRC_ICON[c.kind] || SRC_ICON.other}"></ha-icon><span class="pn">${esc(c.kind === 'owntracks' ? 'OwnTracks' : SRC[c.kind] || SRC.other)}<br><span class="dim" style="font-weight:400;font-size:12px">${esc(c.kind === 'owntracks' ? (c.encrypted ? 'Encrypted · crash check' : '') : c.name)}</span></span>
+            <span class="pw">${esc(note)}</span>${cur ? '<ha-icon icon="mdi:check"></ha-icon>' : ''}</button>`;
+        }).join('');
+        if (!f.list.some((c) => c.kind === 'google')) rows += `<div class="hint">No Google Maps tracker for ${first} yet. <a href="${GMAPS_GUIDE}" target="_blank" rel="noopener">How to set one up</a>.</div>`;
+      }
+      return `<div class="form">
+        <div class="fh">Change source for ${first}</div>
+        <div class="sub">Where ${first}'s location comes from. Trips so far are kept whichever you pick.</div>
+        <div class="ddb">${rows}</div>
+        <div class="row"><button class="btn ghost" data-act="cancel">Cancel</button></div>
+      </div>`;
+    }
+
+    // Shown before anyone is moved off OwnTracks: what they lose, in plain words.
+    _srcWarnHtml() {
+      const f = this._form, first = esc(String(f.name).split(' ')[0]), kind = f.kind2;
+      const item = (icon, color, b, t) => `<div class="wi"><ha-icon icon="${icon}" style="color:${color}"></ha-icon><span><b>${b}</b> ${t}</span></div>`;
+      const red = '#ff6b6b', amber = '#ffb020';
+      const items = kind === 'google' ? [
+        item('mdi:lock-open-variant-outline', red, 'Not encrypted.', `Google sees ${first}'s location before your Home Assistant does.`),
+        item('mdi:map-marker-off-outline', amber, 'Less accurate.', 'No speed, rougher trips, and arrive/leave alerts can go off by mistake.'),
+        item('mdi:car-emergency', amber, 'No crash check.', 'Google doesn\'t report often enough for it to work.'),
+        item('mdi:connection', amber, 'Can stop without warning.', `Google can sign Home Assistant out, and ${first} shows "No signal" until it's set up again.`),
+      ] : kind === 'app' ? [
+        item('mdi:lock-open-variant-outline', amber, 'Not end-to-end encrypted.', 'The Home Assistant app sends locations straight to your Home Assistant over a secure connection, but they aren\'t locked on the phone the way OwnTracks does it.'),
+        item('mdi:map-marker-off-outline', amber, 'Less often.', 'The app reports when it decides to, so trips are rougher and following live is slower.'),
+        item('mdi:car-emergency', amber, 'No crash check.', 'It needs OwnTracks\' frequent reports.'),
+      ] : [
+        item('mdi:lock-open-variant-outline', red, 'Not encrypted by Family Locator.', 'How private it is depends on that tracker.'),
+        item('mdi:map-marker-off-outline', amber, 'Accuracy varies.', 'How often it reports and how exact it is depend on that tracker.'),
+        item('mdi:car-emergency', amber, 'No crash check.', 'It needs OwnTracks\' frequent reports.'),
+      ];
+      return `<div class="form warn">
+        <div class="fh"><ha-icon icon="mdi:alert-outline" style="color:${amber}"></ha-icon> ${f.mode === 'add' ? 'Add' : 'Switch'} ${first} ${f.mode === 'add' ? 'with' : 'to'} ${esc(SRC[kind] || SRC.other)}?</div>
+        <div class="sub">${first}'s location will come from ${esc(SRC[kind] || SRC.other)} instead of OwnTracks. Here's what changes:</div>
+        ${items.join('')}
+        <div class="sub">${f.mode === 'add' ? '' : 'Trips so far are kept. '}You can switch to OwnTracks anytime.</div>
+        ${f.err ? `<div class="msg">${esc(f.err)}</div>` : ''}
+        <div class="row"><button class="btn" data-act="cancel">${f.mode === 'add' ? 'Use OwnTracks' : 'Keep OwnTracks'}</button><button class="btn ghost" data-act="src-confirm">${f.saving ? 'Saving…' : (f.mode === 'add' ? 'Add with ' : 'Switch to ') + esc(SRC[kind] || SRC.other)}</button></div>
       </div>`;
     }
 
