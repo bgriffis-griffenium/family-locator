@@ -1,8 +1,8 @@
-// Family Locator card v2.14.0  https://github.com/hurrell87/family-locator
+// Family Locator card v2.14.1  https://github.com/hurrell87/family-locator
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
-  const CARD_VER = '2.14.0';
+  const CARD_VER = '2.14.1';
   // Served by the integration itself (no CDN): works without internet access to unpkg and can't be swapped out.
   const ML_JS = `/family_locator_static/maplibre-gl.js?v=${ML_VER}`;
   const ML_CSS = `/family_locator_static/maplibre-gl.css?v=${ML_VER}`;
@@ -66,25 +66,33 @@
   const FL_STATUS = new Proxy(FL_STATUS_EN, { get: (o, k) => (o[k] == null ? undefined : tr(o[k])) });
   // A person with a Family Locator phone is placed by that phone only. Without this, a second
   // tracker (like the Home Assistant app still sharing location) makes them jump between spots.
-  let flCache = { src: null, out: null };
+  // flOwners maps a Home Assistant person to their Family Locator tracker, even when that tracker
+  // was never added to the person in Home Assistant, so nobody shows up twice (#13).
+  let flOwners = {}, flOwnersKey = '';
+  let flCache = { src: null, key: null, out: null };
+  const setFlOwners = (o) => { flOwners = o; flOwnersKey = JSON.stringify(o); };
   const flView = (h) => {
     if (!h || !h.states) return h;
-    if (flCache.src === h.states) return Object.assign(Object.create(Object.getPrototypeOf(h)), h, { states: flCache.out });
+    if (flCache.src === h.states && flCache.key === flOwnersKey) return flCache.out === h.states ? h : Object.assign(Object.create(Object.getPrototypeOf(h)), h, { states: flCache.out });
     const states = h.states;
     let out = null;
     for (const [id, st] of Object.entries(states)) {
       if (!id.startsWith('person.')) continue;
-      const fl = (st.attributes.device_trackers || []).find((t) => t.startsWith('device_tracker.family_locator_') && states[t] && states[t].attributes.latitude != null);
-      if (!fl || st.attributes.source === fl) continue;
-      const ft = states[fl];
+      const dts = st.attributes.device_trackers || [];
+      const own = flOwners[id];
+      const list = own && states[own] && !dts.includes(own) ? [own, ...dts] : dts;
+      const fl = list.find((t) => t.startsWith('device_tracker.') && states[t] && (t.startsWith('device_tracker.family_locator_') || states[t].attributes.member_id) && states[t].attributes.latitude != null);
+      if (list === dts && (!fl || st.attributes.source === fl)) continue;
       out = out || Object.assign({}, states);
+      if (!fl) { out[id] = Object.assign({}, st, { attributes: Object.assign({}, st.attributes, { device_trackers: list }) }); continue; }
+      const ft = states[fl];
       out[id] = Object.assign({}, st, {
         state: ft.state,
         last_updated: ft.last_updated,
-        attributes: Object.assign({}, st.attributes, { latitude: ft.attributes.latitude, longitude: ft.attributes.longitude, gps_accuracy: ft.attributes.gps_accuracy, source: fl }),
+        attributes: Object.assign({}, st.attributes, { latitude: ft.attributes.latitude, longitude: ft.attributes.longitude, gps_accuracy: ft.attributes.gps_accuracy, source: fl, device_trackers: list }),
       });
     }
-    flCache = { src: states, out: out || states };
+    flCache = { src: states, key: flOwnersKey, out: out || states };
     return out ? Object.assign(Object.create(Object.getPrototypeOf(h)), h, { states: out }) : h;
   };
   const placeName = (st) => (st === 'home' ? tr('Home') : st === 'not_home' ? tr('Away') : (st === 'unknown' || st === 'unavailable') ? tr('No location yet') : st);
@@ -702,6 +710,7 @@
     set hass(h) {
       const u = this._config.units;
       U.metric = u === 'metric' || (u !== 'imperial' && !!(h.config && h.config.unit_system && h.config.unit_system.length === 'km'));
+      this._raw = h;
       this._hass = flView(h);
       // Language: the card's `language:` option, else the user's Home Assistant language.
       const cl = this._config.language;
@@ -1190,7 +1199,7 @@
       if (!this._flPresent()) return;
       if (this._flAt && Date.now() - this._flAt < 30000) return;
       this._flBusy = true;
-      h.callWS({ type: 'family_locator/members' }).then((r) => { this._fl = r.members || []; this._flOk = true; this._me = r.me || null; this._hidden = r.hidden || []; })
+      h.callWS({ type: 'family_locator/members' }).then((r) => { this._fl = r.members || []; this._flOk = true; this._me = r.me || null; this._hidden = r.hidden || []; this._flOwners(); })
         .catch(() => { this._flOk = false; })
         .finally(() => { this._flBusy = false; this._meReady = true; this._flAt = Date.now(); this._sig = ''; this._update(); });
     }
@@ -1235,6 +1244,51 @@
       if (!this._canLive(pid)) return;
       const mid = this._flMemberOf(pid);
       if (mid) this._hass.callWS({ type: 'family_locator/watch', member: mid, minutes: 15 }).catch(() => {});
+    }
+
+    // The Family Locator tracker of a member. Found by its member_id, since Home Assistant may have
+    // given it a different entity id (for example _2 after a person was removed and added again).
+    _flTrkOf(mid) {
+      const st = (this._raw || this._hass).states;
+      for (const id of Object.keys(st)) if (id.startsWith('device_tracker.') && st[id].attributes.member_id === mid) return id;
+      return 'device_tracker.family_locator_' + mid;
+    }
+
+    // Which Home Assistant person each Family Locator phone belongs to, so a person and their phone
+    // show up once, not twice (#13). Uses the profile chosen when they were added. For phones added
+    // without one, a person with the same first name counts, if exactly one matches.
+    _flOwners() {
+      const raw = this._raw || this._hass;
+      if (!raw) return;
+      const st = raw.states, own = {}, taken = new Set();
+      const isFl = (t) => t.startsWith('device_tracker.family_locator_') || (st[t] && st[t].attributes.member_id);
+      for (const [id, s] of Object.entries(st)) if (id.startsWith('person.') && (s.attributes.device_trackers || []).some(isFl)) taken.add(id);
+      const first = (n) => String(n || '').trim().split(/\s+/)[0].toLowerCase();
+      const fix = [];
+      for (const m of this._fl || []) {
+        const trk = this._flTrkOf(m.id);
+        if (!st[trk]) continue;
+        if (Object.values(st).some((s) => s.entity_id && s.entity_id.startsWith('person.') && (s.attributes.device_trackers || []).includes(trk))) continue;
+        let pid = m.person && st[m.person] ? m.person : null;
+        if (pid) fix.push([pid, trk]);
+        else {
+          const hits = Object.keys(st).filter((id) => id.startsWith('person.') && !taken.has(id) && !own[id] && first(st[id].attributes.friendly_name) === first(m.name));
+          if (hits.length === 1) pid = hits[0];
+        }
+        if (pid && !own[pid]) { own[pid] = trk; taken.add(pid); }
+      }
+      setFlOwners(own);
+      this._hass = flView(raw);
+      // Phones set up for a chosen profile but never attached to it (a failed save, or an older
+      // version): attach them now, once per page load. Needs an admin; others just see the merged view.
+      if (this._realAdmin()) {
+        this._fixed = this._fixed || new Set();
+        for (const [pid, trk] of fix) {
+          if (this._fixed.has(trk)) continue;
+          this._fixed.add(trk);
+          this._flLinkPerson(pid, trk, true).catch(() => {});
+        }
+      }
     }
 
     async _flLinkPerson(pid, trk, add) {
@@ -1837,7 +1891,7 @@
         try {
           if (f.mode === 'add') {
             const r = await h.callWS({ type: 'family_locator/add', name: f.name, kid: f.kid2, person: f.person, source: f.src });
-            await this._flLinkPerson(f.person, 'device_tracker.family_locator_' + r.member.id, true);
+            await this._flLinkPerson(f.person, this._flTrkOf(r.member.id), true);
             this._flash = tr('{name} is on the map, located by {source}.', { name: f.name.split(' ')[0], source: SRC[f.kind2] || SRC.other });
           } else {
             await h.callWS({ type: 'family_locator/set_source', member: f.mid, source: f.src });
@@ -1862,7 +1916,7 @@
         this._showForm();
         try {
           const r = await h.callWS({ type: 'family_locator/add', name: f.name.trim(), kid: !!f.kid, person: f.person || null });
-          if (f.person) await this._flLinkPerson(f.person, 'device_tracker.family_locator_' + r.member.id, true);
+          if (f.person) await this._flLinkPerson(f.person, this._flTrkOf(r.member.id), true);
           this._flAt = 0;
           this._form = { kind: 'fllink', name: r.member.name, url: r.invite.url, expires: r.invite.expires };
         } catch (e) { f.saving = false; f.err = tr("Couldn't create the link: {err}", { err: ((e && e.message) || e) }); }
@@ -1882,7 +1936,7 @@
         this._confirm = null;
         try {
           if (act === 'fl-del') {
-            if (m.person) await this._flLinkPerson(m.person, 'device_tracker.family_locator_' + m.id, false);
+            if (m.person) await this._flLinkPerson(m.person, this._flTrkOf(m.id), false);
             await h.callWS({ type: 'family_locator/remove', member: m.id });
           } else {
             const r = await h.callWS({ type: 'family_locator/invite', member: m.id });

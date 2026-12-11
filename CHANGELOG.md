@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+- **Fixed: people showing up twice** on the map and in the People list. If someone already had a Home Assistant
+  person (for example with the Home Assistant app), adding their phone to Family Locator could list the person and
+  the phone separately. Family Locator now treats the phone as part of that person: it uses the profile chosen when
+  they were added, or a person with the same first name if exactly one matches, and attaches the phone to that
+  person in Home Assistant when an admin opens the map. If you hid one of the doubles, show them again from
+  "Hidden from the map" at the bottom of the People list. (Thanks @Vidania80, #13)
+- Family Locator now finds each phone's tracker even when Home Assistant gave it a different name (like `_2`).
+
 ## 0.5.0
 - **People in the same spot no longer pile up on the map.** Their pins fan out around the spot, each with a
   line pointing back to exactly where they are (like Life360). Zoom in or out and they regroup on their own.
