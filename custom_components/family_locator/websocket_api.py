@@ -19,7 +19,7 @@ def _fl(hass: HomeAssistant):
 
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
-    for cmd in (ws_members, ws_track, ws_add, ws_update, ws_remove, ws_invite, ws_revoke, ws_watch):
+    for cmd in (ws_members, ws_track, ws_driving, ws_add, ws_update, ws_remove, ws_invite, ws_revoke, ws_watch):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -56,6 +56,20 @@ async def ws_track(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None
         "fields": ["tst", "lat", "lon", "acc", "vel", "alt", "cog", "batt", "bs", "conn", "trig", "received", "backfilled"],
         "points": rows,
     })
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_locator/driving_report",
+    vol.Required("member"): str,
+    vol.Optional("weeks", default=4): vol.All(vol.Coerce(int), vol.Range(1, 12)),
+})
+@websocket_api.async_response
+async def ws_driving(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Weekly driving report: totals, drives and events per week (see driving.py)."""
+    fl = _fl(hass)
+    if fl is None or msg["member"] not in fl.members:
+        return connection.send_error(msg["id"], "not_found", "Unknown member")
+    connection.send_result(msg["id"], await fl.async_driving_report(msg["member"], msg["weeks"]))
 
 
 @websocket_api.websocket_command({
