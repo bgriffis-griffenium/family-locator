@@ -17,7 +17,8 @@
         "title": "Možnosti Family Locator",
         "data": {
           "retention_days": "Uchovávat historii polohy po dobu (dny)",
-          "move_speed_mph": "Přepnout telefony na živé sledování nad touto rychlostí (mph; 15 mph je asi 24 km/h)"
+          "move_speed_mph": "Přepnout telefony na živé sledování nad touto rychlostí (mph; 15 mph je asi 24 km/h)",
+          "crash_check": "Kontrola nehody (po možné nehodě se zeptá „Jsi v pořádku?“ a pak upozorní rodinu)"
         }
       }
     }

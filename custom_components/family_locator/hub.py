@@ -35,10 +35,12 @@ from homeassistant.util import dt as dt_util, slugify
 from .access import async_grandfather
 from .const import (
     BACKFILL_SECONDS,
+    CONF_CRASH_CHECK,
     CONF_MOVE_SPEED_MPH,
     CONF_RETENTION_DAYS,
     DB_DIR,
     DB_FILE,
+    DEFAULT_CRASH_CHECK,
     DEFAULT_MOVE_SPEED_MPH,
     DEFAULT_RETENTION_DAYS,
     DOMAIN,
@@ -116,6 +118,10 @@ class FamilyLocator:
     @property
     def move_mph(self) -> float:
         return float(self.entry.options.get(CONF_MOVE_SPEED_MPH, DEFAULT_MOVE_SPEED_MPH))
+
+    @property
+    def crash_check(self) -> bool:
+        return bool(self.entry.options.get(CONF_CRASH_CHECK, DEFAULT_CRASH_CHECK))
 
     @property
     def members(self) -> dict[str, dict[str, Any]]:
@@ -741,7 +747,7 @@ class FamilyLocator:
             prev = recent[-1] if recent and recent[-1]["tst"] < p["tst"] else None
             recent.append(p)
             # Crash check needs OwnTracks' frequent reports; other trackers report too seldom for it.
-            if self.safety and self.is_owntracks(self.members[mid]):
+            if self.safety and self.crash_check and self.is_owntracks(self.members[mid]):
                 self.safety.on_point(mid, prev, p)
             self._auto_mode(mid, p)
         return True

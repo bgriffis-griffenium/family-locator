@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.5.1
+- **Crash check can be turned off.** Settings → Devices & services → Family Locator → Configure → untick
+  **Crash check**. It stays on by default, and the test action still works. (Thanks @rickyrickuk, #14)
 - **Fixed: people showing up twice** on the map and in the People list. If someone already had a Home Assistant
   person (for example with the Home Assistant app), adding their phone to Family Locator could list the person and
   the phone separately. Family Locator now treats the phone as part of that person: it uses the profile chosen when
