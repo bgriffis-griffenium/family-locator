@@ -35,6 +35,9 @@ def remote_access(hass: HomeAssistant) -> str | None:
     return url
 
 
+REMOTE_ACCESS_GUIDE = "https://github.com/hurrell87/family-locator/blob/main/docs/remote-access.md"
+
+
 class FamilyLocatorConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -43,7 +46,10 @@ class FamilyLocatorConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         via = remote_access(self.hass)
         if via is None:
-            return self.async_abort(reason="no_remote_access")
+            return self.async_abort(
+                reason="no_remote_access",
+                description_placeholders={"guide_url": REMOTE_ACCESS_GUIDE},
+            )
         if user_input is not None:
             return self.async_create_entry(title="Family Locator", data={})
         return self.async_show_form(step_id="user", description_placeholders={"via": via})

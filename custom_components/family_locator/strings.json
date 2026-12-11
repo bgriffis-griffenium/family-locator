@@ -8,7 +8,7 @@
     },
     "abort": {
       "already_configured": "Family Locator is already set up.",
-      "no_remote_access": "Family Locator needs your Home Assistant to be reachable from outside your home so phones on cellular data can send their location.\n\nEasiest: turn on Home Assistant Cloud (Nabu Casa) remote access. Free alternative: a Cloudflare Tunnel with your own domain. See the setup guide: https://github.com/hurrell87/family-locator/blob/main/docs/remote-access.md\n\nThen add Family Locator again."
+      "no_remote_access": "Family Locator needs your Home Assistant to be reachable from outside your home so phones on cellular data can send their location.\n\nEasiest: turn on Home Assistant Cloud (Nabu Casa) remote access. Free alternatives: a Cloudflare Tunnel with your own domain, or Tailscale. See the setup guide: {guide_url}\n\nThen add Family Locator again."
     }
   },
   "options": {
