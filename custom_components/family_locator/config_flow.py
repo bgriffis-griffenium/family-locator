@@ -13,8 +13,10 @@ from homeassistant.helpers.network import NoURLAvailableError, get_url
 from .const import (
     CONF_MOVE_SPEED_MPH,
     CONF_RETENTION_DAYS,
+    CONF_SPEEDING_MPH,
     DEFAULT_MOVE_SPEED_MPH,
     DEFAULT_RETENTION_DAYS,
+    DEFAULT_SPEEDING_MPH,
     DOMAIN,
 )
 
@@ -72,5 +74,7 @@ class FamilyLocatorOptions(OptionsFlow):
                     vol.All(vol.Coerce(int), vol.Range(min=1, max=3650)),
                 vol.Required(CONF_MOVE_SPEED_MPH, default=o.get(CONF_MOVE_SPEED_MPH, DEFAULT_MOVE_SPEED_MPH)):
                     vol.All(vol.Coerce(int), vol.Range(min=3, max=60)),
+                vol.Required(CONF_SPEEDING_MPH, default=o.get(CONF_SPEEDING_MPH, DEFAULT_SPEEDING_MPH)):
+                    vol.All(vol.Coerce(int), vol.Range(min=30, max=120)),
             }),
         )
