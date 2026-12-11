@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **Crash check can be turned off.** Settings → Devices & services → Family Locator → Configure → untick
+  **Crash check**. It stays on by default.
+
 ## 0.5.0
 - **People in the same spot no longer pile up on the map.** Their pins fan out around the spot, each with a
   line pointing back to exactly where they are (like Life360). Zoom in or out and they regroup on their own.
