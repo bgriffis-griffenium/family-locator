@@ -112,6 +112,8 @@ hours: 24               # how much trip history to show at first (24, 72 or 168)
 map_mode: sat           # map, sat or 3d (the app remembers the last choice)
 on_person_tap: follow   # follow (default): jump to them and follow live; trail: show all their trips at once
 map_only: false         # true: just the map, full screen (great on a phone); admins keep a full card elsewhere
+layout: auto            # auto: map on top with lists underneath when the card is narrower than 700 px,
+                        #   side by side when wider; or stacked / side to always use one
 units: auto             # auto (follows Home Assistant), metric (km/h, km) or imperial (mph, miles)
 language: auto          # auto (each user's Home Assistant language) or de, es, fr, it, nl, pt, pl, sv, da, nb, fi, cs, en
 exclude:                # people never shown on this card

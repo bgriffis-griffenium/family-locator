@@ -1,4 +1,4 @@
-// Family Locator card v2.14.1  https://github.com/hurrell87/family-locator
+// Family Locator card v2.14.2  https://github.com/hurrell87/family-locator
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
@@ -8,6 +8,7 @@
   const ML_CSS = `/family_locator_static/maplibre-gl.css?v=${ML_VER}`;
   const COLORS = ['#4fd1ff', '#ff6bd6', '#ffb020', '#3ddc84', '#a78bfa', '#ff7a59', '#f9f871'];
   const EMPTY = { type: 'FeatureCollection', features: [] };
+  const STACK_BELOW = 700; // px of card width: narrower than this, the map goes on top and the lists underneath
   // Where a person's location comes from. Choosing a source per person is an idea from
   // Family Map by woody4165 (github.com/VicB3C/family-map), a project derived from Family Locator.
   const SRC_EN = { owntracks: 'OwnTracks', google: 'Google Maps', app: 'Home Assistant app', other: 'Other tracker' };
@@ -746,7 +747,7 @@
     _init() {
       this._root = this.attachShadow({ mode: 'open' });
       this._lang = I18N.lang;
-      const mobile = !!this._config.mobile;
+      const mobile = this._stacked();
       const modes = [['map', 'mdi:map', tr('Map')], ['sat', 'mdi:satellite-variant', tr('Satellite')], ['3d', 'mdi:city-variant-outline', tr('3D')]];
       this._root.innerHTML = `<link rel="stylesheet" href="${ML_CSS}"><style>${PM_CSS}</style>
         <div class="wrap ${mobile ? 'mobile' : ''} ${this._lite() ? 'lite' : ''} ${this._config.map_only ? 'maponly' : ''}">
@@ -877,7 +878,7 @@
         if (picked && picked.live) { this._follow = true; this._followTrail = true; this._trip = null; this._watch(this._person); }
         else { this._follow = false; this._followTrail = false; this._trip = +t.dataset.trip; }
         this._refresh(true);
-        if (this._config.mobile || (window.innerWidth <= 700 && window.innerHeight > window.innerWidth)) this._root.querySelector('.mapbox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (this._stacked() || (window.innerWidth <= 700 && window.innerHeight > window.innerWidth)) this._root.querySelector('.mapbox').scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
       const p = e.target.closest('[data-person]');
@@ -926,6 +927,9 @@
           this._draw(true);
         });
         new ResizeObserver(() => map.resize()).observe(this._root.querySelector('.mapbox'));
+        // Map on top and lists underneath whenever the card itself is narrow (a dashboard column on a big screen,
+        // a phone), not only when the whole window is a phone. layout: stacked / side forces one or the other.
+        new ResizeObserver(() => this._layout()).observe(this);
       } catch (e) {
         this._fallback(e);
       }
@@ -1534,6 +1538,25 @@
 
     // Lite (location-only) mode is for the Shelly wall screen itself: a touch screen that isn't a phone.
     // Phones and computers opening the same dashboard get the full page with trip history and alerts.
+    _stacked() {
+      const l = String(this._config.layout || 'auto').toLowerCase();
+      if (l === 'stacked') return true;
+      if (l === 'side') return false;
+      if (this._config.mobile) return true;
+      const w = this.getBoundingClientRect().width;
+      return w > 0 && w < STACK_BELOW;
+    }
+
+    _layout() {
+      const wrap = this._root && this._root.querySelector('.wrap');
+      if (!wrap) return;
+      const on = this._stacked();
+      if (wrap.classList.contains('mobile') !== on) {
+        wrap.classList.toggle('mobile', on);
+        if (this._mapObj) requestAnimationFrame(() => this._mapObj.resize());
+      }
+    }
+
     _lite() {
       if (!this._config.lite) return false;
       if (this._config.lite === 'always') return true;

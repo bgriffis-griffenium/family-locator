@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2
+- **Fixed: map squeezed beside the lists on computers.** The map card only put the map on top (with people, alerts,
+  places and phones underneath) on phone-sized windows, so in a narrow dashboard column on a big screen it squeezed
+  everything side by side. It now follows the card's own width: narrower than 700 px, the map goes on top; wider,
+  side by side, as before. New card option `layout: stacked` or `layout: side` forces one. (Thanks Mike Cole, and
+  @richsimpson in #9)
+
 ## 0.5.1
 - **"Got it" on crash alerts.** When a crash alert goes out, whoever taps **Got it** clears it from every phone,
   and the rest of the family is told who has it, so nobody else calls around. The first tap wins. (Thanks @Jster42, #12)
