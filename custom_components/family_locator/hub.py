@@ -30,6 +30,7 @@ from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
 from homeassistant.util import slugify
 
+from .access import async_grandfather
 from .const import (
     BACKFILL_SECONDS,
     CONF_MOVE_SPEED_MPH,
@@ -88,7 +89,7 @@ class FamilyLocator:
         self.entry = entry
         self.db = PointDB(hass.config.path(DB_DIR, DB_FILE))
         self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
-        self.data: dict[str, Any] = {"members": {}, "invites": {}}
+        self.data: dict[str, Any] = {"members": {}, "invites": {}, "access": {}, "hidden": []}
         self.last: dict[str, dict[str, Any]] = {}
         self._recent: dict[str, deque] = {}
         self._pending: dict[str, list[dict[str, Any]]] = {}
@@ -120,7 +121,15 @@ class FamilyLocator:
         self.safety = CrashWatch(self)
         stored = await self._store.async_load()
         if stored:
-            self.data = {"members": stored.get("members", {}), "invites": stored.get("invites", {})}
+            self.data = {
+                "members": stored.get("members", {}),
+                "invites": stored.get("invites", {}),
+                "access": stored.get("access", {}),
+                "hidden": stored.get("hidden", []),  # people an admin hid from the map (e.g. an mqtt login)
+            }
+            if "access" not in stored:
+                # Upgrading from a version without permissions: nobody loses anything they could do before.
+                await async_grandfather(self)
         for mid, m in self.members.items():
             self._register_member_hook(mid, m)
             latest = await self.hass.async_add_executor_job(self.db.latest, mid)
@@ -147,6 +156,9 @@ class FamilyLocator:
 
     async def _save(self) -> None:
         await self._store.async_save(self.data)
+
+    async def async_save(self) -> None:
+        await self._save()
 
     async def async_housekeeping(self) -> None:
         """Expire invites, prune old points, end finished live-watch sessions."""

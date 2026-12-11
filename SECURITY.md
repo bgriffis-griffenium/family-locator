@@ -37,6 +37,30 @@ phone sent something and when, but not what.
 - Kids can be marked as kids: they can't create alerts or manage anything, and they never receive the parents'
   safety alerts.
 
+### Permissions for each login
+
+Admins always see everything. For every other Home Assistant login, an admin can tap that person on the map and open
+**Permissions** (or use **Permissions for other logins** under Phones, for a wall tablet or guest account) to choose:
+
+- **Who they can see on the map:** everyone, or only the people you pick. A login always sees itself.
+- **Trip history:** trips of everyone they can see, only their own trips, or none.
+- **Follow live:** whether they can follow someone live, which switches that person's phone to high-accuracy
+  tracking for 15 minutes.
+
+Family Locator checks these rules inside Home Assistant for every request, so hiding a button isn't the only thing
+standing in the way. The `family_locator.watch` and `family_locator.test_crash_alert` actions are admin-only when
+a person runs them (automations and scripts can still use them).
+
+Logins that already existed when you updated to 0.3.0 keep everything they could do before. Logins added after that
+start with "see everyone, only their own trips, no live" until an admin changes it.
+
+**What this can't do:** Home Assistant shows every login the current state of every device tracker, and it keeps a
+short location history of its own (10 days by default) that any login can open on its Map and History pages. Home
+Assistant has no way to hide one person's entities from another non-admin login. So these permissions block Family
+Locator's 90-day trip history and live tracking, and tidy up what the map shows, but someone who goes looking in
+Home Assistant's own pages can still find where a person is right now. Only give Home Assistant logins to people
+you trust with that.
+
 ## Setup links and phone secrets
 
 - Every person gets a **unique, random secret address** (48 hex characters) that their phone uses to send locations.
@@ -58,6 +82,9 @@ the coordinates they are asked about:
 | "Are you OK?" and alert notifications | The Home Assistant app's push service (Google Firebase on Android, Apple on iPhone) | The notification text |
 
 Running your own copies of these services (a self-hosted Nominatim and OSRM) is on the wish list for a future version.
+
+The map library itself (MapLibre GL, BSD-3 licence) ships inside the integration and is served by your own Home
+Assistant, so no code is downloaded from a CDN when the map opens.
 
 ## End-to-end encryption (on by default)
 

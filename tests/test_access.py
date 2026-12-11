@@ -1,0 +1,178 @@
+"""Per-login permissions: checked in Home Assistant for every Family Locator request."""
+
+from __future__ import annotations
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import Unauthorized
+from homeassistant.setup import async_setup_component
+
+from custom_components.family_locator.const import DOMAIN, STORAGE_KEY
+
+CLIENT_ID = "https://example.com/app"
+TRK = "device_tracker.family_locator_{}"
+
+
+async def _token(hass: HomeAssistant, user) -> str:
+    refresh = await hass.auth.async_create_refresh_token(user, CLIENT_ID)
+    return hass.auth.async_create_access_token(refresh)
+
+
+async def _setup(hass: HomeAssistant):
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    fl = hass.data[DOMAIN]
+    for name in ("Mom", "Dad", "Kid"):
+        await fl.async_add_member(name)
+    await hass.async_block_till_done()
+    return fl
+
+
+def _person(hass: HomeAssistant, slug: str, user=None) -> None:
+    attrs = {"device_trackers": [TRK.format(slug)], "friendly_name": slug.title()}
+    if user is not None:
+        attrs["user_id"] = user.id
+    hass.states.async_set(f"person.{slug}", "home", attrs)
+
+
+async def _client(hass, hass_ws_client, user):
+    return await hass_ws_client(hass, await _token(hass, user))
+
+
+async def _call(ws, **msg):
+    await ws.send_json_auto_id(msg)
+    return await ws.receive_json()
+
+
+@pytest.fixture
+async def family(hass: HomeAssistant, hass_admin_user):
+    """Mom is an admin; Kid is a login added after permissions existed (a fresh install)."""
+    fl = await _setup(hass)
+    kid = await hass.auth.async_create_user("Kid", group_ids=["system-users"])
+    _person(hass, "mom", hass_admin_user)
+    _person(hass, "dad")
+    _person(hass, "kid", kid)
+    return fl, kid
+
+
+async def test_admin_sees_and_does_everything(hass, hass_ws_client, hass_admin_user, family):
+    ws = await _client(hass, hass_ws_client, hass_admin_user)
+    r = await _call(ws, type="family_locator/members")
+    assert r["success"]
+    assert {m["id"] for m in r["result"]["members"]} == {"mom", "dad", "kid"}
+    assert r["result"]["admin"] is True
+    for mid in ("dad", "kid"):
+        assert (await _call(ws, type="family_locator/track", member=mid, start=0))["success"]
+        assert (await _call(ws, type="family_locator/watch", member=mid))["success"]
+    r = await _call(ws, type="family_locator/access/list")
+    assert r["success"]
+    kid = next(u for u in r["result"]["logins"] if u["name"] == "Kid")
+    assert kid["persons"] == ["person.kid"]
+    assert kid["perms"] == {"see": "all", "history": "own", "live": False}
+
+
+async def test_new_login_defaults_to_own_trips_and_no_live(hass, hass_ws_client, family):
+    _fl, kid = family
+    ws = await _client(hass, hass_ws_client, kid)
+    r = await _call(ws, type="family_locator/members")
+    assert {m["id"] for m in r["result"]["members"]} == {"mom", "dad", "kid"}
+    assert r["result"]["me"] == {"see": "all", "history": "own", "live": False}
+    assert (await _call(ws, type="family_locator/track", member="kid", start=0))["success"]
+    r = await _call(ws, type="family_locator/track", member="mom", start=0)
+    assert not r["success"] and r["error"]["code"] == "unauthorized"
+    r = await _call(ws, type="family_locator/watch", member="dad")
+    assert not r["success"] and r["error"]["code"] == "unauthorized"
+
+
+async def test_admin_picks_who_a_login_can_see(hass, hass_ws_client, hass_admin_user, family):
+    fl, kid = family
+    admin = await _client(hass, hass_ws_client, hass_admin_user)
+    r = await _call(admin, type="family_locator/access/set", user_id=kid.id, see=["person.mom"], history="all", live=True)
+    assert r["success"], r
+    ws = await _client(hass, hass_ws_client, kid)
+    r = await _call(ws, type="family_locator/members")
+    assert {m["id"] for m in r["result"]["members"]} == {"mom", "kid"}  # always themselves
+    assert (await _call(ws, type="family_locator/track", member="mom", start=0))["success"]
+    assert (await _call(ws, type="family_locator/watch", member="mom"))["success"]
+    assert not (await _call(ws, type="family_locator/track", member="dad", start=0))["success"]
+    assert not (await _call(ws, type="family_locator/watch", member="dad"))["success"]
+    assert "dad" not in fl.watch_until
+
+    # Saved, so it survives a restart.
+    assert fl.data["access"][kid.id] == {"see": ["person.mom"], "history": "all", "live": True}
+
+
+async def test_no_history_blocks_even_their_own(hass, hass_ws_client, hass_admin_user, family):
+    _fl, kid = family
+    admin = await _client(hass, hass_ws_client, hass_admin_user)
+    await _call(admin, type="family_locator/access/set", user_id=kid.id, see="all", history="none", live=False)
+    ws = await _client(hass, hass_ws_client, kid)
+    assert not (await _call(ws, type="family_locator/track", member="kid", start=0))["success"]
+
+
+async def test_only_admins_change_permissions(hass, hass_ws_client, family):
+    _fl, kid = family
+    ws = await _client(hass, hass_ws_client, kid)
+    r = await _call(ws, type="family_locator/access/set", user_id=kid.id, see="all", history="all", live=True)
+    assert not r["success"] and r["error"]["code"] == "unauthorized"
+    r = await _call(ws, type="family_locator/access/list")
+    assert not r["success"] and r["error"]["code"] == "unauthorized"
+
+
+async def test_watch_service_is_admin_only(hass, hass_admin_user, family):
+    fl, kid = family
+    from homeassistant.core import Context
+
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(DOMAIN, "watch", {"member": "mom"}, blocking=True, context=Context(user_id=kid.id))
+    assert "mom" not in fl.watch_until
+    await hass.services.async_call(DOMAIN, "watch", {"member": "mom"}, blocking=True, context=Context(user_id=hass_admin_user.id))
+    assert "mom" in fl.watch_until
+    # Automations (no user) still work.
+    await hass.services.async_call(DOMAIN, "watch", {"member": "dad"}, blocking=True)
+    assert "dad" in fl.watch_until
+
+
+async def test_upgrade_keeps_existing_logins_fully_working(hass, hass_ws_client, hass_storage):
+    """Updating from 0.2.x: logins that already existed keep everything they could do."""
+    teen = await hass.auth.async_create_user("Teen", group_ids=["system-users"])
+    hass_storage[STORAGE_KEY] = {"version": 1, "minor_version": 1, "key": STORAGE_KEY, "data": {"members": {}, "invites": {}}}
+    fl = await _setup(hass)
+    assert fl.data["access"][teen.id] == {"see": "all", "history": "all", "live": True}
+    _person(hass, "mom")
+    ws = await _client(hass, hass_ws_client, teen)
+    assert (await _call(ws, type="family_locator/track", member="mom", start=0))["success"]
+    assert (await _call(ws, type="family_locator/watch", member="mom"))["success"]
+
+    # A login added after the update starts limited.
+    later = await hass.auth.async_create_user("Guest", group_ids=["system-users"])
+    ws2 = await _client(hass, hass_ws_client, later)
+    assert not (await _call(ws2, type="family_locator/track", member="mom", start=0))["success"]
+
+
+async def test_map_library_is_served_locally(hass, hass_client, family):
+    client = await hass_client()
+    for path in ("/family_locator_static/maplibre-gl.js?v=4.7.1", "/family_locator_static/maplibre-gl.css?v=4.7.1"):
+        resp = await client.get(path)
+        assert resp.status == 200, path
+        assert len(await resp.read()) > 10_000
+
+
+async def test_admin_hides_someone_from_the_map(hass, hass_ws_client, hass_admin_user, family):
+    fl, kid = family
+    admin = await _client(hass, hass_ws_client, hass_admin_user)
+    r = await _call(admin, type="family_locator/hidden/set", entity_id="person.mqtt", hidden=True)
+    assert r["success"] and r["result"]["hidden"] == ["person.mqtt"]
+    ws = await _client(hass, hass_ws_client, kid)
+    r = await _call(ws, type="family_locator/members")
+    assert r["result"]["hidden"] == ["person.mqtt"]
+    r = await _call(ws, type="family_locator/hidden/set", entity_id="person.mom", hidden=True)
+    assert not r["success"] and r["error"]["code"] == "unauthorized"
+    r = await _call(admin, type="family_locator/hidden/set", entity_id="person.mqtt", hidden=False)
+    assert r["result"]["hidden"] == []
+    assert fl.data["hidden"] == []

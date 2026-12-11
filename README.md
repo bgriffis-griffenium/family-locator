@@ -27,6 +27,7 @@ Free and open source. Works with **iPhone and Android** through the free [OwnTra
 | 🔔 **Smart alerts** | "Tell me when Mia gets home", "when Grandma leaves her house", or "if Leo isn't at school by 8:00 on weekdays". Alerts skip weeks when that person is somewhere else. |
 | 🆘 **Crash check** | After a sudden stop from driving speed, the phone sounds an alarm and asks "Are you OK?". If nobody answers in 60 seconds, the family is alerted with the location. |
 | 👶 **Kid accounts** | Kids are tracked but can't change settings or receive the parents' safety alerts. |
+| 🔐 **Permissions per login** | Choose who each login can see, whether they see trip history, and whether they can follow someone live. |
 | 🔗 **2-minute setup** | Send a one-time link. They install OwnTracks and tap Connect. |
 | 🔒 **End-to-end encrypted** | Each location is encrypted on the phone and can only be unlocked by your Home Assistant. |
 
@@ -109,7 +110,17 @@ type: custom:people-map-card
 title: Family Locator   # header text
 hours: 24               # how much trip history to show at first (24, 72 or 168)
 map_mode: sat           # map, sat or 3d (the app remembers the last choice)
+on_person_tap: follow   # follow (default): jump to them and follow live; trail: show all their trips at once
+exclude:                # people never shown on this card
+  - person.mqtt
 ```
+
+Tapping a person (or their pin) zooms to where they are right now and follows them live. Their trips are listed beside
+the map; tap one to see it on the map, and close it to go back to following them.
+
+**Hide people who aren't family.** Home Assistant makes a person for every login, including logins for MQTT or other
+apps. As an admin, tap that person and choose **Hide from map**. They're hidden for everyone; you can bring them back
+from **Hidden from the map** at the bottom of the People list.
 
 ## Add your family
 
@@ -124,6 +135,13 @@ Full walkthrough with screenshots: **[docs/adding-family.md](docs/adding-family.
 When it's connected, the Phones list shows **Live** or **Online · 🔒 encrypted**.
 
 Got a new phone? Tap **New phone** next to the person and send them the fresh link. The old phone stops working right away.
+
+## Who can see what
+
+Admins always see everything. For anyone else with a Home Assistant login, tap them on the map and choose
+**Permissions**: pick who they can see, whether they see trip history (everyone's, only their own, or none) and
+whether they can follow someone live. Logins that aren't a person, like a wall tablet, are under **Phones →
+Permissions for other logins**. Details and limits are in [SECURITY.md](SECURITY.md#permissions-for-each-login).
 
 ## Saved places and alerts
 
@@ -152,6 +170,8 @@ To test it on one phone (nobody else is alerted): **Developer tools → Actions*
 - `family_locator.watch`: put someone's phone in live mode for a number of minutes.
 - `family_locator.test_crash_alert`: send a test crash check to one phone only.
 
+Both are admin-only when a person runs them from the dashboard; automations and scripts can always use them.
+
 Each person also gets a `device_tracker.family_locator_<name>` entity (with status, speed, battery, drive time home and more) and a phone battery sensor. You can use them anywhere in Home Assistant.
 
 ## Troubleshooting
@@ -164,7 +184,7 @@ See **[docs/troubleshooting.md](docs/troubleshooting.md)**. The most common fixe
 
 ## Map services used
 
-The map uses free public services: Esri and OpenFreeMap map tiles, OpenStreetMap Nominatim for street names, and OSRM for road matching and drive times. They receive coordinates but no names. Please use them fairly. Details are in [SECURITY.md](SECURITY.md).
+The map library (MapLibre) ships with the integration. The map uses free public services: Esri and OpenFreeMap map tiles, OpenStreetMap Nominatim for street names, and OSRM for road matching and drive times. They receive coordinates but no names. Please use them fairly. Details are in [SECURITY.md](SECURITY.md).
 
 ## License
 

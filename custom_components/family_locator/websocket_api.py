@@ -10,6 +10,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
+from . import access
 from .const import DOMAIN, INVITE_HOURS, WATCH_DEFAULT_MINUTES
 
 
@@ -19,12 +20,19 @@ def _fl(hass: HomeAssistant):
 
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
-    for cmd in (ws_members, ws_track, ws_add, ws_update, ws_remove, ws_invite, ws_revoke, ws_watch):
+    for cmd in (
+        ws_members, ws_track, ws_add, ws_update, ws_remove, ws_invite, ws_revoke, ws_watch,
+        ws_access_list, ws_access_set, ws_hidden_set,
+    ):
         websocket_api.async_register_command(hass, cmd)
 
 
 def _not_ready(connection, msg) -> None:
     connection.send_error(msg["id"], "not_ready", "Family Locator is not set up")
+
+
+def _not_allowed(connection, msg) -> None:
+    connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Your login isn't allowed to do that")
 
 
 @websocket_api.websocket_command({vol.Required("type"): "family_locator/members"})
@@ -33,9 +41,13 @@ def ws_members(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     fl = _fl(hass)
     if fl is None:
         return _not_ready(connection, msg)
+    user = connection.user
     connection.send_result(msg["id"], {
-        "members": [fl.member_info(mid) for mid in fl.members],
+        "members": [fl.member_info(mid) for mid in fl.members if access.can_see(fl, user, mid)],
         "now": int(time.time()),
+        "admin": bool(user and user.is_admin),
+        "me": access.perms_for(fl, user),
+        "hidden": sorted(fl.data.get("hidden", [])),
     })
 
 
@@ -50,6 +62,8 @@ async def ws_track(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None
     fl = _fl(hass)
     if fl is None or msg["member"] not in fl.members:
         return connection.send_error(msg["id"], "not_found", "Unknown member")
+    if not access.can_history(fl, connection.user, msg["member"]):
+        return _not_allowed(connection, msg)
     end = msg.get("end") or int(time.time()) + 60
     rows = await hass.async_add_executor_job(fl.db.track, msg["member"], msg["start"], end)
     connection.send_result(msg["id"], {
@@ -143,5 +157,61 @@ def ws_watch(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     fl = _fl(hass)
     if fl is None or msg["member"] not in fl.members:
         return connection.send_error(msg["id"], "not_found", "Unknown member")
+    if not access.can_watch(fl, connection.user, msg["member"]):
+        return _not_allowed(connection, msg)
     fl.watch(msg["member"], msg["minutes"])
     connection.send_result(msg["id"], fl.member_info(msg["member"]))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "family_locator/access/list"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_access_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    connection.send_result(msg["id"], {"logins": await access.async_list_logins(fl)})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_locator/access/set",
+    vol.Required("user_id"): str,
+    vol.Required("see"): vol.Any("all", [str]),
+    vol.Required("history"): vol.In(access.HISTORY_CHOICES),
+    vol.Required("live"): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_access_set(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    user = await hass.auth.async_get_user(msg["user_id"])
+    if user is None or user.system_generated:
+        return connection.send_error(msg["id"], "not_found", "Unknown login")
+    perms = access.clean({"see": msg["see"], "history": msg["history"], "live": msg["live"]})
+    fl.data.setdefault("access", {})[user.id] = perms
+    await fl.async_save()
+    connection.send_result(msg["id"], {"user_id": user.id, "perms": perms})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_locator/hidden/set",
+    vol.Required("entity_id"): vol.Match(r"^(person|device_tracker)\.[a-z0-9_]+$"),
+    vol.Required("hidden"): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_hidden_set(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Hide someone from the map for everyone (service logins like mqtt, old people)."""
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    hidden = set(fl.data.get("hidden", []))
+    if msg["hidden"]:
+        hidden.add(msg["entity_id"])
+    else:
+        hidden.discard(msg["entity_id"])
+    fl.data["hidden"] = sorted(hidden)
+    await fl.async_save()
+    connection.send_result(msg["id"], {"hidden": fl.data["hidden"]})

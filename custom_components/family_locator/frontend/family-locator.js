@@ -1,9 +1,10 @@
-// Family Locator card v2.10.1  https://github.com/hurrell87/family-locator
+// Family Locator card v2.11.0  https://github.com/hurrell87/family-locator
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
-  const ML_JS = `https://unpkg.com/maplibre-gl@${ML_VER}/dist/maplibre-gl.js`;
-  const ML_CSS = `https://unpkg.com/maplibre-gl@${ML_VER}/dist/maplibre-gl.css`;
+  // Served by the integration itself (no CDN): works without internet access to unpkg and can't be swapped out.
+  const ML_JS = `/family_locator_static/maplibre-gl.js?v=${ML_VER}`;
+  const ML_CSS = `/family_locator_static/maplibre-gl.css?v=${ML_VER}`;
   const COLORS = ['#4fd1ff', '#ff6bd6', '#ffb020', '#3ddc84', '#a78bfa', '#ff7a59', '#f9f871'];
   const EMPTY = { type: 'FeatureCollection', features: [] };
 
@@ -456,6 +457,8 @@
   .btn.danger{color:#ff8a8a}
   .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:#e8f4ff}
   .chk input{width:18px;height:18px;accent-color:#4fd1ff}
+  .row.acts{flex-wrap:wrap}
+  .picks{display:flex;flex-direction:column;gap:6px;padding:2px 0 4px 26px}
   .geo{display:block;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);font-size:13px;line-height:1.35}
   .msg{font-size:13px;color:#ffcf8a;line-height:1.4}
   .rule{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}
@@ -534,6 +537,10 @@
       this._markers = {};
       this._pins = {};
       this._persons = [];
+      this._me = null;        // what this login may see and do (from Family Locator)
+      this._hidden = [];      // people an admin hid from the map (from Family Locator)
+      this._meReady = false;
+      this._followTrail = false;
       this._sig = '';
     }
     set hass(h) {
@@ -607,7 +614,10 @@
       r.querySelector('.side').addEventListener('change', (e) => this._formInput(e));
       r.querySelector('.side').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.name === 'q') { e.preventDefault(); this._placeSearch(); } });
       r.querySelector('.tripcard').addEventListener('click', (e) => {
-        if (e.target.closest('.tclose')) { this._trip = null; this._follow = false; this._refresh(true); }
+        if (!e.target.closest('.tclose')) return;
+        // Closing a trip goes back to following the person; closing the live view goes back to everyone.
+        if (this._trip != null || this._followTrail || !this._tapFollows()) this._backToPerson();
+        else this._toEveryone();
       });
       this._initMap();
     }
@@ -620,17 +630,12 @@
 
     _goBack() {
       if (this._form) { this._form = this._form.back || null; this._showForm(); return; }
-      if (this._follow) this._follow = false;
-      else if (this._trip != null) this._trip = null;
-      else if (this._panel === 'trips') { this._panel = 'people'; this._person = null; }
-      else {
-        let n = this, sw = null;
-        for (let i = 0; i < 25 && n; i++) { n = n.parentNode || n.host; if (n && typeof n.go === 'function' && /SWIPE/.test(n.tagName || '')) { sw = n; break; } }
-        if (sw) sw.go(0);
-        else if (history.length > 1) history.back();
-        return;
-      }
-      this._refresh(true);
+      if (this._trip != null || this._followTrail) return this._backToPerson();
+      if (this._panel === 'trips') return this._toEveryone();
+      let n = this, sw = null;
+      for (let i = 0; i < 25 && n; i++) { n = n.parentNode || n.host; if (n && typeof n.go === 'function' && /SWIPE/.test(n.tagName || '')) { sw = n; break; } }
+      if (sw) sw.go(0);
+      else if (history.length > 1) history.back();
     }
 
     _openPerson(pid) {
@@ -642,8 +647,30 @@
       this._panel = 'trips';
       this._person = pid;
       this._trip = null;
+      this._followTrail = false;
+      // Tapping someone jumps to where they are right now and follows them live. Their trips are listed
+      // beside the map; nothing is drawn on the map until one is tapped. (on_person_tap: trail = the old view.)
+      this._follow = this._tapFollows();
+      if (this._follow) this._watch(pid);
+      if (this._canHist(pid)) this._ensureHist(pid, true);
+      this._refresh(true);
+    }
+
+    // Back from a trip to the person: following them live again.
+    _backToPerson() {
+      this._trip = null;
+      this._followTrail = false;
+      this._follow = this._tapFollows();
+      if (this._follow) this._watch(this._person);
+      this._refresh(true);
+    }
+
+    _toEveryone() {
+      this._panel = 'people';
+      this._person = null;
+      this._trip = null;
       this._follow = false;
-      this._ensureHist(pid, true);
+      this._followTrail = false;
       this._refresh(true);
     }
 
@@ -654,21 +681,15 @@
       if (t) {
         const rec = this._hist[this._person];
         const picked = rec && rec.trips ? rec.trips.find((x) => x.t0 === +t.dataset.trip) : null;
-        if (picked && picked.live) { this._follow = true; this._trip = null; this._watch(this._person); }
-        else { this._follow = false; this._trip = +t.dataset.trip; }
+        if (picked && picked.live) { this._follow = true; this._followTrail = true; this._trip = null; this._watch(this._person); }
+        else { this._follow = false; this._followTrail = false; this._trip = +t.dataset.trip; }
         this._refresh(true);
         if (this._config.mobile || (window.innerWidth <= 700 && window.innerHeight > window.innerWidth)) this._root.querySelector('.mapbox').scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
       const p = e.target.closest('[data-person]');
       if (p) { this._openPerson(p.dataset.person); return; }
-      if (e.target.closest('.allback')) {
-        this._panel = 'people';
-        this._person = null;
-        this._trip = null;
-        this._follow = false;
-        this._refresh(true);
-      }
+      if (e.target.closest('.allback')) this._toEveryone();
     }
 
     _setMode(m) {
@@ -793,7 +814,8 @@
       const shown = this._person ? [this._person] : this._persons;
       const trip = this._selTrip();
       const trail = [];
-      if (!trip && this._person) {
+      const showTrail = !trip && this._person && (!this._follow || this._followTrail) && this._canHist(this._person);
+      if (showTrail) {
         for (const pid of [this._person]) {
           const rec = this._hist[pid];
           const a = h.states[pid] && h.states[pid].attributes;
@@ -813,7 +835,7 @@
       }
       map.getSource('trails').setData({ type: 'FeatureCollection', features: trail });
       map.getSource('trip').setData(trip ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { color: this._color(this._person) }, geometry: { type: 'LineString', coordinates: trip.snap || trip.pts.map((p) => [p.lon, p.lat]) } }] } : EMPTY);
-      const fpts = trip ? trip.pts : this._person && this._hist[this._person] ? this._hist[this._person].pts || [] : [];
+      const fpts = trip ? trip.pts : showTrail && this._hist[this._person] ? this._hist[this._person].pts || [] : [];
       const fsegs = [];
       for (let i = 1; i < fpts.length; i++) if (fpts[i].bf) fsegs.push([[fpts[i - 1].lon, fpts[i - 1].lat], [fpts[i].lon, fpts[i].lat]]);
       if (map.getSource('filled')) map.getSource('filled').setData(fsegs.length ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: fsegs } }] } : EMPTY);
@@ -920,16 +942,51 @@
       return list.find((t) => h.states[t] && h.states[t].attributes.latitude != null) || list[0];
     }
 
-    _flPoll() {
-      if (this._lite() || this._flBusy || !this._hass) return;
+    _flPresent() {
       const h = this._hass;
-      if (!Object.keys(h.states).some((id) => id.startsWith('device_tracker.family_locator_')) && !(h.config && (h.config.components || []).includes('family_locator'))) return;
+      return Object.keys(h.states).some((id) => id.startsWith('device_tracker.family_locator_')) || !!(h.config && (h.config.components || []).includes('family_locator'));
+    }
+
+    _flPoll() {
+      if (this._flBusy || !this._hass) return;
+      const h = this._hass;
+      if (!this._flPresent()) return;
       if (this._flAt && Date.now() - this._flAt < 30000) return;
       this._flBusy = true;
-      h.callWS({ type: 'family_locator/members' }).then((r) => { this._fl = r.members || []; this._flOk = true; })
+      h.callWS({ type: 'family_locator/members' }).then((r) => { this._fl = r.members || []; this._flOk = true; this._me = r.me || null; this._hidden = r.hidden || []; })
         .catch(() => { this._flOk = false; })
-        .finally(() => { this._flBusy = false; this._flAt = Date.now(); this._sig = ''; this._update(); });
+        .finally(() => { this._flBusy = false; this._meReady = true; this._flAt = Date.now(); this._sig = ''; this._update(); });
     }
+
+    /* ---------- permissions (an admin sets them per login; Family Locator enforces them too) ---------- */
+    _uid() { return this._hass.user && this._hass.user.id; }
+    _realAdmin() { return !!(this._hass.user && this._hass.user.is_admin); }
+    _isOwn(pid) {
+      const s = this._hass.states[pid];
+      return !!(s && s.attributes.user_id && s.attributes.user_id === this._uid());
+    }
+    _canSee(pid) {
+      if (this._realAdmin() || this._isOwn(pid)) return true;
+      if (!this._me) return !(this._flPresent() && !this._meReady); // hide everyone until we know
+      if (this._me.see === 'all') return true;
+      const ids = new Set(this._me.see || []);
+      if (ids.has(pid)) return true;
+      const a = this._hass.states[pid] && this._hass.states[pid].attributes;
+      return !!(a && (a.device_trackers || []).some((t) => ids.has(t)));
+    }
+    _canHist(pid) {
+      if (this._realAdmin() || !this._me) return true;
+      if (this._isOwn(pid)) return this._me.history !== 'none';
+      return this._me.history === 'all' && this._canSee(pid);
+    }
+    _canLive(pid) {
+      if (this._realAdmin() || !this._me) return true;
+      return !!this._me.live && this._canSee(pid);
+    }
+    _tapFollows() { return this._config.on_person_tap !== 'trail'; }
+    // Hidden by an admin on the map (applies to every login), or by the card's own exclude list.
+    _excluded(pid) { return [].concat(this._config.exclude || []).includes(pid); }
+    _isHidden(pid) { return this._excluded(pid) || this._hidden.includes(pid); }
 
     _flMemberOf(pid) {
       const trk = pid && this._trk(pid);
@@ -938,6 +995,7 @@
     }
 
     _watch(pid) {
+      if (!this._canLive(pid)) return;
       const mid = this._flMemberOf(pid);
       if (mid) this._hass.callWS({ type: 'family_locator/watch', member: mid, minutes: 15 }).catch(() => {});
     }
@@ -1136,15 +1194,19 @@
     _update() {
       const h = this._hass;
       if (!h || !this._root) return;
-      const persons = Object.keys(h.states).filter((id) => id.startsWith('person.')).sort();
-      const linked = new Set(persons.flatMap((p) => h.states[p].attributes.device_trackers || []));
-      for (const id of Object.keys(h.states).sort()) if (id.startsWith('device_tracker.family_locator_') && !linked.has(id)) persons.push(id);
-      this._persons = persons;
+      const all = Object.keys(h.states).filter((id) => id.startsWith('person.')).sort();
+      const linked = new Set(all.flatMap((p) => h.states[p].attributes.device_trackers || []));
+      for (const id of Object.keys(h.states).sort()) if (id.startsWith('device_tracker.family_locator_') && !linked.has(id)) all.push(id);
+      const everyone = all.filter((p) => !this._isHidden(p));
+      this._everyone = everyone;
+      this._hiddenNow = all.filter((p) => this._isHidden(p));
       this._flPoll();
+      const persons = everyone.filter((p) => this._canSee(p));
+      this._persons = persons;
       if (this._person && !persons.includes(this._person)) { this._person = null; this._panel = 'people'; this._trip = null; }
       this._root.querySelectorAll('.hours button').forEach((b) => b.classList.toggle('on', +b.dataset.h === this._hours));
       this._root.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.m === this._mode));
-      for (const p of persons) this._ensureHist(p, false);
+      for (const p of persons) if (this._canHist(p)) this._ensureHist(p, false);
       for (const p of persons) this._ensureDrive(p);
       if (!this._mapFailed) {
         const located = persons.filter((p) => h.states[p].attributes.latitude != null);
@@ -1154,7 +1216,7 @@
       }
       this._drawLive();
       const sig = persons.map((id) => { const s = h.states[id]; return id + s.state + s.last_updated + (this._isKidPerson(id) ? 'k' : ''); }).join('|') + (this._flash || '')
-        + '#' + this._panel + this._person + this._trip + this._hours + this._follow
+        + '#' + this._panel + this._person + this._trip + this._hours + this._follow + this._followTrail + JSON.stringify(this._me) + this._hidden.join(',')
         + (this._follow && this._person ? '#' + ((h.states[this._trk(this._person)] || {}).last_updated || '') : '')
         + '#' + Object.values(this._hist).map((r) => r.fetched + (r.loading ? 'l' : '')).join(',')
         + '#' + (this._isAdmin() ? this._ruleSigNow() + Object.keys(h.states).filter((z) => z.startsWith('zone.')).join(',') + this._confirm : '');
@@ -1395,7 +1457,8 @@
       const side = this._root.querySelector('.side');
       if (!this._form) { this._drawPreview(); this._sig = ''; this._update(); return; }
       const k = this._form.kind;
-      side.innerHTML = k === 'alert' ? this._alertFormHtml() : k === 'fladd' ? this._flAddFormHtml() : k === 'fllink' ? this._flLinkHtml() : this._placeFormHtml();
+      side.innerHTML = k === 'alert' ? this._alertFormHtml() : k === 'fladd' ? this._flAddFormHtml() : k === 'fllink' ? this._flLinkHtml()
+        : k === 'access' ? this._accessFormHtml() : k === 'acclist' ? this._accListHtml() : this._placeFormHtml();
       this._drawPreview();
     }
 
@@ -1420,9 +1483,13 @@
         f.notify = t.checked ? [...new Set([...f.notify, t.value])] : f.notify.filter((x) => x !== t.value);
         return;
       }
+      if (t.name === 'seeid') {
+        f.see = t.checked ? [...new Set([...f.see, t.value])] : f.see.filter((x) => x !== t.value);
+        return;
+      }
       if (t.type === 'checkbox') { f[t.name] = t.checked; return; }
       f[t.name] = t.value;
-      if (e.type === 'change' && (t.name === 'type' || t.name === 'zone' || t.name === 'person')) this._showForm();
+      if (e.type === 'change' && (t.name === 'type' || t.name === 'zone' || t.name === 'person' || t.name === 'seemode')) this._showForm();
       if (t.name === 'radius') this._drawPreview();
     }
 
@@ -1447,6 +1514,48 @@
     async _act(act, el) {
       const h = this._hass, f = this._form;
       if (act === 'new-alert') return this._newAlert(el.dataset.for);
+      if (act === 'acc-open') return this._openAccess(el.dataset.uid, el.dataset.pid, f && f.kind === 'acclist' ? f : null);
+      if (act === 'acc-others') return this._openAccList();
+      if (act === 'hide-person' || act === 'unhide-person') {
+        const pid = el.dataset.id, hide = act === 'hide-person';
+        if (hide && this._confirm !== 'hide:' + pid) {
+          this._confirm = 'hide:' + pid;
+          clearTimeout(this._confirmT);
+          this._confirmT = setTimeout(() => { this._confirm = null; this._sig = ''; this._update(); }, 4000);
+          this._sig = '';
+          return this._update();
+        }
+        this._confirm = null;
+        try {
+          const r = await h.callWS({ type: 'family_locator/hidden/set', entity_id: pid, hidden: hide });
+          this._hidden = r.hidden || [];
+          this._flash = hide ? `${this._first(pid)} is hidden from the map for everyone. Admins can show them again at the bottom of the People list.` : `${this._first(pid)} is back on the map.`;
+        } catch (e) { this._flash = 'Couldn\'t change that: ' + ((e && e.message) || e); }
+        if (hide) { this._panel = 'people'; this._person = null; this._trip = null; this._follow = false; this._followTrail = false; }
+        this._refresh(true);
+        return;
+      }
+      if (act === 'acc-save' && f && !f.saving) {
+        f.saving = true;
+        f.err = null;
+        this._showForm();
+        try {
+          await h.callWS({ type: 'family_locator/access/set', user_id: f.uid, see: f.seemode === 'all' ? 'all' : f.see, history: f.history, live: !!f.live });
+          if (f.back) return this._openAccList();
+          this._form = null;
+          this._flash = `Saved. ${f.pid ? this._first(f.pid) : f.name}'s login now: ${this._permSummary({ see: f.seemode === 'all' ? 'all' : f.see, history: f.history, live: !!f.live }).toLowerCase()}.`;
+          this._panel = 'people';
+          this._person = null;
+          this._follow = false;
+          this._followTrail = false;
+          this._trip = null;
+          return this._showForm();
+        } catch (e) {
+          f.saving = false;
+          f.err = 'Couldn\'t save: ' + ((e && e.message) || e);
+          return this._showForm();
+        }
+      }
       if (act === 'fl-add') { this._form = { kind: 'fladd', name: '', person: '', kid: false }; return this._showForm(); }
       if (act === 'fl-save' && f && !f.saving) {
         if (!String(f.name || '').trim()) { f.err = 'Type their name.'; return this._showForm(); }
@@ -1648,7 +1757,7 @@
       else {
         const admin = this._isAdmin();
         if (this._flash && !this._flashT) this._flashT = setTimeout(() => { this._flash = null; this._flashT = null; this._sig = ''; this._update(); }, 10000);
-        side.innerHTML = `<div class="sec">People</div>${this._peopleHtml()}`
+        side.innerHTML = `<div class="sec">People</div>${this._peopleHtml()}${admin ? this._hiddenHtml() : ''}`
           + (this._flash ? `<div class="msg">${esc(this._flash)}</div>` : '')
           + (admin ? `<div class="sech"><div class="sec">My alerts</div><button class="btn small ghost" data-act="new-alert">+ New alert</button></div>${this._rulesHtml('mine')}` : '')
           + (admin && this._rulesHtml('others') ? `<div class="sec">Other parents' alerts</div>${this._rulesHtml('others')}<div class="hint">Tap “Get these too” to also get an alert on your phone. You can stop any time.</div>` : '')
@@ -1719,7 +1828,8 @@
         const addr = addrTxt ? `<div class="addr"><ha-icon icon="mdi:map-marker-outline"></ha-icon><span>${esc(addrTxt)}</span></div>` : '';
         const flm = tState && tState.attributes.member_id;
         const help = flm ? (tState.attributes.status === 'waiting_for_phone' ? '<div class="help">Waiting for their phone to connect. Send them a setup link from the Phones section below.</div>' : '')
-          : has ? '' : '<div class="help">Location isn\'t on for this phone yet. Send them a Family Locator setup link from the Phones section below.</div>';
+          : has ? '' : '<div class="help">Location isn\'t on for this phone yet. Send them a Family Locator setup link from the Phones section below.'
+            + (this._isAdmin() && this._flOk ? ' Not someone you track (for example a login for MQTT or another app)? Tap them and choose Hide from map.' : '') + '</div>';
         return `<button class="person ${cls}" data-person="${esc(id)}">${this._avatar(id)}<div class="info"><div class="row1"><span class="nm">${esc(name)}</span><span class="st">${esc(status)}</span></div>${addr}<div class="chips">${chips.join('')}</div>${help}</div></button>`;
       }).join('');
     }
@@ -1735,7 +1845,97 @@
           <button class="btn small ghost" data-act="fl-link" data-id="${esc(m.id)}">${again ? 'Tap again' : m.connected ? 'New phone' : 'Send link'}</button>
           <button class="btn small ghost danger" data-act="fl-del" data-id="${esc(m.id)}">${this._confirm === 'fl:' + m.id ? 'Tap again' : 'Remove'}</button></div>`;
       }).join('');
-      return `<div class="sech"><div class="sec">Phones</div><button class="btn small ghost" data-act="fl-add">+ Add person</button></div>${rows || '<div class="empty">No phones yet. Tap “Add person” to send someone a setup link.</div>'}<div class="hint">Each person gets a one-time setup link for the free OwnTracks app (iPhone or Android). Links expire after 24 hours. “New phone” makes a fresh link and disconnects their old phone.</div>`;
+      return `<div class="sech"><div class="sec">Phones</div><button class="btn small ghost" data-act="fl-add">+ Add person</button></div>${rows || '<div class="empty">No phones yet. Tap “Add person” to send someone a setup link.</div>'}<div class="hint">Each person gets a one-time setup link for the free OwnTracks app (iPhone or Android). Links expire after 24 hours. “New phone” makes a fresh link and disconnects their old phone.</div>`
+        + '<div class="row"><button class="btn small ghost" data-act="acc-others"><ha-icon icon="mdi:account-lock-outline"></ha-icon>Permissions for other logins (tablets, guests)</button></div>';
+    }
+
+    _hiddenHtml() {
+      const list = this._hiddenNow || [];
+      if (!list.length) return '';
+      const h = this._hass;
+      return '<div class="sec">Hidden from the map</div>' + list.map((p) => {
+        const name = (h.states[p] && h.states[p].attributes.friendly_name) || p;
+        const btn = this._excluded(p) ? '<div class="pw">Hidden by this card\'s exclude setting</div>' : `<div class="pw">Hidden for everyone</div><button class="btn small ghost" data-act="unhide-person" data-id="${esc(p)}">Show</button>`;
+        return `<div class="place"><ha-icon icon="mdi:eye-off-outline"></ha-icon><div class="pn">${esc(name)}</div>${btn}</div>`;
+      }).join('');
+    }
+
+    /* ---------- permissions forms (admins only) ---------- */
+    _permSummary(p) {
+      const see = p.see === 'all' ? 'Sees everyone' : `Sees ${p.see.length} ${p.see.length === 1 ? 'person' : 'people'} + themselves`;
+      const hist = { all: 'all trips', own: 'own trips only', none: 'no trips' }[p.history] || p.history;
+      return `${see} · ${hist} · ${p.live ? 'can follow live' : 'no live'}`;
+    }
+
+    async _loadLogins() {
+      const r = await this._hass.callWS({ type: 'family_locator/access/list' });
+      this._logins = r.logins || [];
+      return this._logins;
+    }
+
+    async _openAccess(uid, pid, back) {
+      const f = { kind: 'access', uid, pid: pid || null, loading: true, back: back || null };
+      this._form = f;
+      this._showForm();
+      try {
+        const u = (await this._loadLogins()).find((x) => x.id === uid);
+        if (!u) f.err = 'That login doesn\'t exist any more.';
+        else Object.assign(f, { name: u.name, admin: u.admin, seemode: u.perms.see === 'all' ? 'all' : 'some', see: u.perms.see === 'all' ? [] : u.perms.see.slice(), history: u.perms.history, live: !!u.perms.live });
+      } catch (e) { f.err = 'Couldn\'t load the permissions: ' + ((e && e.message) || e); }
+      f.loading = false;
+      if (this._form === f) this._showForm();
+    }
+
+    async _openAccList() {
+      const f = { kind: 'acclist', loading: true, logins: [] };
+      this._form = f;
+      this._showForm();
+      try { f.logins = await this._loadLogins(); } catch (e) { f.err = 'Couldn\'t load the logins: ' + ((e && e.message) || e); }
+      f.loading = false;
+      if (this._form === f) this._showForm();
+    }
+
+    _accListHtml() {
+      const f = this._form;
+      const done = '<div class="row"><button class="btn ghost" data-act="cancel">Done</button></div>';
+      if (f.loading) return '<div class="form"><div class="fh">Other logins</div><div class="sub">Loading…</div></div>';
+      const rows = (f.logins || []).filter((u) => !u.persons.length && !u.admin).map((u) => `<div class="place"><ha-icon icon="mdi:tablet-dashboard"></ha-icon><div class="pn">${esc(u.name || 'Unnamed login')}</div><div class="pw">${esc(this._permSummary(u.perms))}</div>
+          <button class="btn small ghost" data-act="acc-open" data-uid="${esc(u.id)}">Change</button></div>`).join('');
+      return `<div class="form"><div class="fh">Other logins</div>
+        <div class="sub">Home Assistant logins that aren't a person on the map, like a wall tablet or a guest account. People with their own login are changed from their page: tap them, then Permissions.</div>
+        ${f.err ? `<div class="msg">${esc(f.err)}</div>` : rows || '<div class="empty">No other logins. Administrators always see everything, so they aren\'t listed.</div>'}
+        ${done}</div>`;
+    }
+
+    _accessFormHtml() {
+      const f = this._form, h = this._hass;
+      const title = f.pid ? this._first(f.pid) : f.name || 'this login';
+      const cancel = `<button class="btn ghost" data-act="cancel">${f.admin || f.name == null ? 'Done' : 'Cancel'}</button>`;
+      if (f.loading) return '<div class="form"><div class="fh">Permissions</div><div class="sub">Loading…</div></div>';
+      if (f.name == null) return `<div class="form"><div class="fh">Permissions</div><div class="msg">${esc(f.err || 'Something went wrong.')}</div><div class="row">${cancel}</div></div>`;
+      if (f.admin) {
+        return `<div class="form"><div class="fh">Permissions for ${esc(title)}</div>
+          <div class="sub">${esc(title)}'s login is an administrator, so it can see and do everything. To limit it, turn off Administrator for that login in Settings → People first (or mark ${esc(title)} as a kid).</div>
+          <div class="row">${cancel}</div></div>`;
+      }
+      const people = (this._everyone || []).filter((p) => !(h.states[p] && h.states[p].attributes.user_id === f.uid));
+      const nm = (p) => (h.states[p] && h.states[p].attributes.friendly_name) || p;
+      const hist = [['all', 'Trips of everyone they can see'], ['own', 'Only their own trips'], ['none', 'No trip history']];
+      return `<div class="form">
+        <div class="fh">Permissions for ${esc(title)}</div>
+        <div class="sub">Home Assistant login: ${esc(f.name)}. They can always see themselves. Only admins can change this.</div>
+        <label class="f">Who they can see on the map</label>
+        <label class="chk"><input type="radio" name="seemode" value="all" ${f.seemode === 'all' ? 'checked' : ''}>Everyone</label>
+        <label class="chk"><input type="radio" name="seemode" value="some" ${f.seemode === 'some' ? 'checked' : ''}>Only the people I pick</label>
+        ${f.seemode === 'some' ? `<div class="picks">${people.map((p) => `<label class="chk"><input type="checkbox" name="seeid" value="${esc(p)}" ${f.see.includes(p) ? 'checked' : ''}>${esc(nm(p))}</label>`).join('') || '<div class="empty">Nobody else to pick yet.</div>'}</div>` : ''}
+        <label class="f">Trip history</label>
+        <select class="in" name="history">${hist.map(([v, l]) => `<option value="${v}" ${f.history === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <label class="chk"><input type="checkbox" name="live" ${f.live ? 'checked' : ''}>Can follow people live</label>
+        <div class="hint">Following someone live switches their phone to high-accuracy tracking for 15 minutes. Without this, ${esc(title)} still sees where people are, just not the faster updates.</div>
+        <div class="hint">Family Locator blocks any trip history or live tracking that isn't allowed here. Home Assistant itself still lets every login see where people are right now (for example on its own Map and History pages), so this is right for a friend's kid or a guest, but it isn't a locked door.</div>
+        ${f.err ? `<div class="msg">${esc(f.err)}</div>` : ''}
+        <div class="row">${cancel}<button class="btn" data-act="acc-save">${f.saving ? 'Saving…' : 'Save'}</button></div>
+      </div>`;
     }
 
     _flAddFormHtml() {
@@ -1773,10 +1973,10 @@
       const zones = Object.keys(h.states).filter((id) => id.startsWith('zone.')).sort((a, b) => (a === 'zone.home' ? -1 : b === 'zone.home' ? 1 : a.localeCompare(b)));
       return zones.map((z) => {
         const a = h.states[z].attributes;
-        const who = (a.persons || []).map((p) => String((h.states[p] && h.states[p].attributes.friendly_name) || p).split(' ')[0]);
+        const who = (a.persons || []).filter((p) => this._persons.includes(p)).map((p) => String((h.states[p] && h.states[p].attributes.friendly_name) || p).split(' ')[0]);
         const del = this._isAdmin() && z !== 'zone.home' ? `<button class="btn small ghost danger" data-act="place-del" data-id="${esc(z)}">${this._confirm === z ? 'Tap again' : 'Remove'}</button>` : '';
         return `<div class="place"><ha-icon icon="${esc(a.icon || 'mdi:map-marker')}"></ha-icon><div class="pn">${esc(a.friendly_name || z)}</div><div class="pw">${who.length ? esc(who.join(', ')) : '<span class="dim">Nobody</span>'}</div>${del}</div>`;
-      }).join('') + '<div class="hint">Tap a person (or their pin on the map) to see their trips, or follow them live while they\'re driving.</div>';
+      }).join('') + '<div class="hint">Tap a person (or their pin on the map) to jump to where they are and follow them live. Tap one of their trips to see it on the map.</div>';
     }
 
     _tripsHtml() {
@@ -1788,7 +1988,8 @@
       const first = String(a.friendly_name || pid).split(' ')[0];
       let html = `<button class="allback"><ha-icon icon="mdi:chevron-left"></ha-icon>Everyone</button>
         <div class="tphead">${this._avatar(pid, true)}<div><div class="nm">${esc(first)}'s trips</div><div class="sub">${trips.length} trip${trips.length === 1 ? '' : 's'} · ${total.toFixed(1)} mi · ${range}</div></div></div>`
-        + (this._isAdmin() ? `<div class="row"><button class="btn small ghost" data-act="new-alert" data-for="${esc(pid)}">+ New alert for ${esc(first)}</button>${a.user_id !== this._hass.user.id ? `<button class="btn small ghost" data-act="kid-toggle" data-id="${esc(pid)}">${this._isKidPerson(pid) ? 'Kid ✓ (tap to undo)' : 'Mark as kid'}</button>` : ''}</div>` : '');
+        + (this._isAdmin() ? `<div class="row acts"><button class="btn small ghost" data-act="new-alert" data-for="${esc(pid)}">+ New alert for ${esc(first)}</button>${a.user_id && a.user_id !== this._hass.user.id ? `<button class="btn small ghost" data-act="kid-toggle" data-id="${esc(pid)}">${this._isKidPerson(pid) ? 'Kid ✓ (tap to undo)' : 'Mark as kid'}</button><button class="btn small ghost" data-act="acc-open" data-uid="${esc(a.user_id)}" data-pid="${esc(pid)}"><ha-icon icon="mdi:account-lock-outline"></ha-icon>Permissions</button>` : ''}${!this._isOwn(pid) && this._flOk ? `<button class="btn small ghost" data-act="hide-person" data-id="${esc(pid)}"><ha-icon icon="mdi:eye-off-outline"></ha-icon>${this._confirm === 'hide:' + pid ? 'Tap again to hide' : 'Hide from map'}</button>` : ''}</div>` : '');
+      if (!this._canHist(pid)) return html + `<div class="empty">Trip history for ${esc(first)} is turned off for your login. An admin can change this under Permissions.</div>`;
       if (!rec || (!rec.ok && !rec.err)) return html + '<div class="empty">Loading trips…</div>';
       if (!rec.ok && rec.err) return html + `<div class="empty">Couldn't load the location history: ${esc(rec.err)}</div>`;
       if (!trips.length) return html + `<div class="empty">No trips in the ${range}. Trips show up here once the phone has shared its location while driving or walking somewhere.</div>`;
@@ -1798,10 +1999,10 @@
         if (dl !== day) { day = dl; html += `<div class="sec">${esc(dl)}</div>`; }
         const from = t.partial ? 'Earlier' : this._place(t.from, t.t0, rec.geo);
         const to = t.live ? this._moveLabel(pid, t) : this._place(t.to, t.t1, rec.geo);
-        html += `<button class="trip ${t.live ? 'live' : ''} ${this._trip === t.t0 || (this._follow && t.live) ? 'sel' : ''}" data-trip="${t.t0}">
+        html += `<button class="trip ${t.live ? 'live' : ''} ${this._trip === t.t0 || (this._followTrail && t.live) ? 'sel' : ''}" data-trip="${t.t0}">
           <div class="tt"><span>${fmtTime(t.t0)} – ${t.live ? 'now' : fmtTime(t.t1)}</span>${t.live ? '<span class="lv">● Live</span>' : ''}</div>
           <div class="route"><span>${esc(from)}</span><ha-icon icon="mdi:arrow-right"></ha-icon><span>${esc(to)}</span></div>
-          <div class="chips">${t.live ? '<span class="chip follow-go"><ha-icon icon="mdi:crosshairs-gps"></ha-icon>Tap to follow live</span>' : ''}<span class="chip"><ha-icon icon="mdi:map-marker-distance"></ha-icon>${t.dist.toFixed(1)} mi</span><span class="chip"><ha-icon icon="mdi:timer-outline"></ha-icon>${fmtDur(t.t1 - t.t0)}</span>${t.maxMph >= 5 ? `<span class="chip"><ha-icon icon="mdi:speedometer"></ha-icon>top ${Math.round(t.maxMph)} mph</span>` : ''}${t.pts.some((p) => p.bf) ? '<span class="chip dim"><ha-icon icon="mdi:signal-off"></ha-icon>Filled in after no signal</span>' : ''}</div>
+          <div class="chips">${t.live ? '<span class="chip follow-go"><ha-icon icon="mdi:crosshairs-gps"></ha-icon>Tap to see the route so far</span>' : ''}<span class="chip"><ha-icon icon="mdi:map-marker-distance"></ha-icon>${t.dist.toFixed(1)} mi</span><span class="chip"><ha-icon icon="mdi:timer-outline"></ha-icon>${fmtDur(t.t1 - t.t0)}</span>${t.maxMph >= 5 ? `<span class="chip"><ha-icon icon="mdi:speedometer"></ha-icon>top ${Math.round(t.maxMph)} mph</span>` : ''}${t.pts.some((p) => p.bf) ? '<span class="chip dim"><ha-icon icon="mdi:signal-off"></ha-icon>Filled in after no signal</span>' : ''}</div>
         </button>`;
       }
       return html;

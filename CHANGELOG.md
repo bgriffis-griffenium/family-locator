@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0
+- **Permissions per login.** Admins can choose who each Home Assistant login sees on the map, whether it sees trip
+  history (everyone's, only its own, or none) and whether it can follow someone live. Family Locator checks this
+  inside Home Assistant for every request. Logins that existed before this update keep full access; new logins start
+  with "only their own trips, no live". (Thanks @iacsha, #3)
+- **Tap a person to follow them live.** Tapping someone zooms to where they are and follows them. Trips stay in the
+  list until you tap one; closing a trip goes back to following. Add `on_person_tap: trail` to keep the old view.
+  (Thanks @rainman149, #6)
+- **Hide people from the map**, such as logins made for MQTT or other apps (admins: tap them → Hide from map), or with
+  the card's new `exclude:` option.
+- **The map library now ships with the integration** instead of loading from unpkg.com, so the map works without
+  that CDN and no outside code runs inside Home Assistant. (Thanks @iacsha, #4)
+- The `family_locator.watch` and `family_locator.test_crash_alert` actions are admin-only when a person runs them.
+  Automations and scripts are unaffected.
+- First automated tests.
+
 ## 0.2.1
 - Family Locator icon on the Integrations page and in HACS (Home Assistant 2026.3 and newer).
 - The setup message now mentions Tailscale and links to the remote-access guide properly.

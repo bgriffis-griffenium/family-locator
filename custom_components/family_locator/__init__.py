@@ -14,6 +14,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, WATCH_DEFAULT_MINUTES
 from .hub import FamilyLocator
@@ -25,14 +26,19 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 # The map card ships inside the integration and loads on every dashboard by itself:
 # no manual dashboard resource needed. Bump CARD_VERSION when the card changes so browsers reload it.
 CARD_URL = "/family_locator_static/family-locator.js"
-CARD_VERSION = "2.10.1"
+CARD_VERSION = "2.11.0"
+# The map library (MapLibre GL 4.7.1, BSD-3 licence) ships with the integration instead of coming from a CDN.
+# The card asks for it with its version in the URL, so browsers may cache these files for a long time.
+FRONTEND = Path(__file__).parent / "frontend"
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     async_register_websocket(hass)
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "frontend" / "family-locator.js"), False)]
-    )
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(CARD_URL, str(FRONTEND / "family-locator.js"), False),
+        StaticPathConfig("/family_locator_static/maplibre-gl.js", str(FRONTEND / "maplibre-gl.js"), True),
+        StaticPathConfig("/family_locator_static/maplibre-gl.css", str(FRONTEND / "maplibre-gl.css"), True),
+    ])
     add_extra_js_url(hass, f"{CARD_URL}?v={CARD_VERSION}")
 
     async def _watch(call: ServiceCall) -> None:
@@ -45,11 +51,12 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         if fl and fl.safety and call.data["member"] in fl.members:
             fl.safety.test(call.data["member"])
 
-    hass.services.async_register(
-        DOMAIN, "test_crash_alert", _test_crash, schema=vol.Schema({vol.Required("member"): cv.string})
+    # Admin-only when a person calls them (automations and scripts still can).
+    async_register_admin_service(
+        hass, DOMAIN, "test_crash_alert", _test_crash, schema=vol.Schema({vol.Required("member"): cv.string})
     )
-    hass.services.async_register(
-        DOMAIN, "watch", _watch,
+    async_register_admin_service(
+        hass, DOMAIN, "watch", _watch,
         schema=vol.Schema({vol.Required("member"): cv.string, vol.Optional("minutes"): vol.All(int, vol.Range(1, 240))}),
     )
     return True
