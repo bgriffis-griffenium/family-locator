@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Family Locator",
+        "description": "De telefoons van het gezin sturen hun locatie naar deze Home Assistant via: {via}.\n\nVoeg na de installatie mensen toe via de Family Locator-kaart en stuur iedereen zijn eigen installatielink."
+      }
+    },
+    "abort": {
+      "already_configured": "Family Locator is al ingesteld.",
+      "no_remote_access": "Family Locator heeft een Home Assistant nodig die van buiten je huis bereikbaar is, zodat telefoons op mobiele data hun locatie kunnen sturen.\n\nHet makkelijkst: zet externe toegang via Home Assistant Cloud (Nabu Casa) aan. Gratis alternatieven: een Cloudflare Tunnel met je eigen domein, of Tailscale. Zie de installatiehandleiding: {guide_url}\n\nVoeg Family Locator daarna opnieuw toe."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opties voor Family Locator",
+        "data": {
+          "retention_days": "Locatiegeschiedenis bewaren (dagen)",
+          "move_speed_mph": "Telefoons boven deze snelheid op live volgen zetten (mph; 15 mph is ongeveer 24 km/h)"
+        }
+      }
+    }
+  },
+  "services": {
+    "watch": {
+      "name": "Live volgen",
+      "description": "Zet de telefoon van een persoon een tijdje op nauwkeurig live volgen.",
+      "fields": {
+        "member": {
+          "name": "Lid",
+          "description": "Family Locator-lid-ID"
+        },
+        "minutes": {
+          "name": "Minuten",
+          "description": "Hoe lang live volgen aan moet blijven"
+        }
+      }
+    },
+    "test_crash_alert": {
+      "name": "Ongelukmelding testen",
+      "description": "Stuur de \"Gaat het goed?\"-vraag, gemarkeerd als test, naar de telefoon van een lid om te zien hoe een ongelukmelding werkt.",
+      "fields": {
+        "member": {
+          "name": "Lid",
+          "description": "Family Locator-lid-ID"
+        }
+      }
+    }
+  }
+}

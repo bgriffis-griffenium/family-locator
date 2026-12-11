@@ -113,6 +113,7 @@ map_mode: sat           # map, sat or 3d (the app remembers the last choice)
 on_person_tap: follow   # follow (default): jump to them and follow live; trail: show all their trips at once
 map_only: false         # true: just the map, full screen (great on a phone); admins keep a full card elsewhere
 units: auto             # auto (follows Home Assistant), metric (km/h, km) or imperial (mph, miles)
+language: auto          # auto (each user's Home Assistant language) or de, es, fr, it, nl, pt, pl, sv, da, nb, fi, cs, en
 exclude:                # people never shown on this card
   - person.mqtt
 trackers:               # other trackers to show on the map, e.g. Traccar or a car tracker

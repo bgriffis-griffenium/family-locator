@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Family Locator",
+        "description": "Familjens telefoner skickar sin plats till den här Home Assistant via: {via}.\n\nEfter installationen lägger du till personer från Family Locator-kartan och skickar var och en sin installationslänk."
+      }
+    },
+    "abort": {
+      "already_configured": "Family Locator är redan konfigurerat.",
+      "no_remote_access": "Family Locator behöver att din Home Assistant går att nå utanför hemmet, så att telefoner på mobildata kan skicka sin plats.\n\nEnklast: slå på fjärråtkomst i Home Assistant Cloud (Nabu Casa). Gratis alternativ: en Cloudflare Tunnel med en egen domän, eller Tailscale. Se installationsguiden: {guide_url}\n\nLägg sedan till Family Locator igen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Alternativ för Family Locator",
+        "data": {
+          "retention_days": "Spara platshistorik i (dagar)",
+          "move_speed_mph": "Växla telefoner till livespårning över denna hastighet (mph; 15 mph är cirka 24 km/h)"
+        }
+      }
+    }
+  },
+  "services": {
+    "watch": {
+      "name": "Följ live",
+      "description": "Växla en persons telefon till livespårning med hög noggrannhet en stund.",
+      "fields": {
+        "member": {
+          "name": "Medlem",
+          "description": "Family Locator-medlemmens id"
+        },
+        "minutes": {
+          "name": "Minuter",
+          "description": "Hur länge livespårningen ska vara på"
+        }
+      }
+    },
+    "test_crash_alert": {
+      "name": "Testa krocklarm",
+      "description": "Skicka kontrollen \"Är du OK?\" till en medlems telefon, märkt som test, för att se hur ett krocklarm fungerar.",
+      "fields": {
+        "member": {
+          "name": "Medlem",
+          "description": "Family Locator-medlemmens id"
+        }
+      }
+    }
+  }
+}
