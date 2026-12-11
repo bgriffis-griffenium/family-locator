@@ -9,7 +9,7 @@
   list until you tap one; closing a trip goes back to following. Add `on_person_tap: trail` to keep the old view.
   (Thanks @rainman149, #6)
 - **Status above every pin** on the map, like "Driving · 45 mph" or "School · 20 min". (Thanks @HQOFIQ, #7)
-- **km/h and km** when Home Assistant uses the metric system, including crash alerts (or set `units:` on the card). (#7)
+- **km/h and km** when Home Assistant uses the metric system, including crash alerts (or set `units:` on the card). (Thanks @HQOFIQ and @whistleon, #7, #8)
 - **Map-only mode** (`map_only: true`) for a full-screen map on phones. (#7)
 - **Status sensor** per person (`sensor.family_locator_<name>_status`: "At School since 3:15 PM", "Driving", "No signal") for phone home-screen widgets. (#7)
 - **Fixed:** with more than one person on the map, every pin after the first was drawn too low.
@@ -23,6 +23,8 @@
   that CDN and no outside code runs inside Home Assistant. (Thanks @iacsha, #4)
 - The `family_locator.watch` and `family_locator.test_crash_alert` actions are admin-only when a person runs them.
   Automations and scripts are unaffected.
+- **Other trackers on the map:** new card option `trackers:` shows trackers that aren't a person, such as Traccar or a car tracker. (Thanks @whistleon, #8)
+- **iPhone setup fixed:** the setup page now shows the iPhone step to turn on **Allow external configuration** in OwnTracks (Settings → Remote Control). Newer OwnTracks for iPhone has it off by default, which caused "URI or file configuration not allowed". (Thanks @richsimpson, #9)
 - First automated tests.
 
 ## 0.2.1

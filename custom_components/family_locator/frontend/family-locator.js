@@ -773,7 +773,7 @@
       try {
         const box = this._root.querySelector('.mapbox');
         const ratio = Math.max(20, Math.round((box.clientHeight / Math.max(1, box.clientWidth)) * 100));
-        const ents = Object.keys(this._hass.states).filter((id) => id.startsWith('person.') || id.startsWith('zone.')).map((e) => ({ entity: e }));
+        const ents = Object.keys(this._hass.states).filter((id) => id.startsWith('person.') || id.startsWith('zone.') || [].concat(this._config.trackers || []).includes(id)).map((e) => ({ entity: e }));
         const el = await makeCard({ type: 'map', entities: ents, hours_to_show: this._hours, theme_mode: 'dark', aspect_ratio: ratio + '%', auto_fit: true }, this._hass);
         const host = this._root.querySelector('.map');
         host.innerHTML = '';
@@ -1226,6 +1226,10 @@
       const all = Object.keys(h.states).filter((id) => id.startsWith('person.') && (h.states[id].attributes.device_trackers || []).length).sort();
       const linked = new Set(all.flatMap((p) => h.states[p].attributes.device_trackers || []));
       for (const id of Object.keys(h.states).sort()) if (id.startsWith('device_tracker.family_locator_') && !linked.has(id)) all.push(id);
+      // Extra trackers from the card's trackers: option (Traccar, a car tracker, ...), shown like a person. (#8)
+      for (const id of [].concat(this._config.trackers || [])) {
+        if (typeof id === 'string' && id.startsWith('device_tracker.') && h.states[id] && !linked.has(id) && !all.includes(id)) all.push(id);
+      }
       const everyone = all.filter((p) => !this._isHidden(p));
       this._everyone = everyone;
       this._hiddenNow = all.filter((p) => this._isHidden(p));

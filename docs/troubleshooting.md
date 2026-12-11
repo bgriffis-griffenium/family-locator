@@ -6,6 +6,12 @@ Set up Home Assistant Cloud or a Cloudflare Tunnel first. See [remote-access.md]
 ### Android: "External configuration loading is disabled"
 In OwnTracks open ☰ → Preferences → Remote Control and turn on **Allow external configuration**, then tap **Connect my phone** again.
 
+### iPhone: "URI or file configuration not allowed"
+OwnTracks for iPhone (version 26.2.3 and newer) blocks setup links until you allow them. In OwnTracks tap the **ⓘ** button on the map, then **Settings → Remote Control**, turn on **Allow external configuration** and tap **Continue**. Then go back to the setup page and tap **Connect my phone** again. You can turn the switch back off once the phone is connected.
+
+### iPhone: "You need to setup your own OwnTracks server"
+OwnTracks shows this the first time it opens, before it has been set up. Tap **Continue**. Your Home Assistant is the server, and **Connect my phone** fills in the settings.
+
 ### OwnTracks shows "Error" for a moment
 That's normal while Home Assistant restarts. The phone keeps its points and resends them.
 

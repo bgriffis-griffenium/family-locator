@@ -115,6 +115,8 @@ map_only: false         # true: just the map, full screen (great on a phone); ad
 units: auto             # auto (follows Home Assistant), metric (km/h, km) or imperial (mph, miles)
 exclude:                # people never shown on this card
   - person.mqtt
+trackers:               # other trackers to show on the map, e.g. Traccar or a car tracker
+  - device_tracker.car
 ```
 
 Tapping a person (or their pin) zooms to where they are right now and follows them live. Their trips are listed beside
@@ -125,6 +127,8 @@ logins for MQTT or other apps. Anyone without a phone (no device tracker) is lef
 else, tap them as an admin and choose **Hide from map**. They're hidden for everyone; you can bring them back
 from **Hidden from the map** at the bottom of the People list.
 
+**Other trackers (Traccar, a car tracker, the Home Assistant app):** anyone with a Home Assistant person shows on the map using whatever trackers are assigned to that person under **Settings → People**, so a Traccar tracker works if you add it there. To show a tracker that isn't a person, like a car, list it under `trackers:`. Family Locator's own features (live mode, encryption, crash check, "No signal" vs "Phone dead") need a phone set up with a Family Locator link.
+
 ## Add your family
 
 Full walkthrough with screenshots: **[docs/adding-family.md](docs/adding-family.md)**.
@@ -133,6 +137,7 @@ Full walkthrough with screenshots: **[docs/adding-family.md](docs/adding-family.
 2. Tap **Share…** or **Copy link** and send it to that person privately, for example by text.
 3. On their phone they open the link, install OwnTracks, then tap **Connect my phone** → **Import**.
    - **Android:** in OwnTracks, first turn on ☰ → Preferences → Remote Control → **Allow external configuration**.
+   - **iPhone:** in OwnTracks, first tap **ⓘ** on the map → **Settings** → **Remote Control** → turn on **Allow external configuration** → **Continue**.
 4. Allow location **all the time** with **precise location** on. The setup page shows the exact taps for iPhone and Android.
 
 When it's connected, the Phones list shows **Live** or **Online · 🔒 encrypted**.
