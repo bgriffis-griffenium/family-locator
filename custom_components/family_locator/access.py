@@ -25,8 +25,11 @@ HISTORY_CHOICES = ("all", "own", "none")
 
 # Everyone who already had a login when permissions arrived keeps doing what they could before.
 FULL: dict[str, Any] = {"see": "all", "history": "all", "live": True}
-# A login added after that starts here until an admin opens Permissions and allows more.
+# A person's login added after that starts here until an admin opens Permissions and allows more.
 NEW_LOGIN: dict[str, Any] = {"see": "all", "history": "own", "live": False}
+# A login with no phone of its own (a wall display, a kitchen tablet) is a family screen: it sees
+# everything by default, like an admin would, but can't change anything. An admin can still limit it.
+DISPLAY = FULL
 
 
 def clean(perms: dict[str, Any] | None) -> dict[str, Any]:
@@ -55,10 +58,21 @@ async def async_grandfather(fl: FamilyLocator) -> None:
         access.setdefault(user.id, dict(FULL))
 
 
+def has_phone(fl: FamilyLocator, user: User) -> bool:
+    """True if this login belongs to a person with at least one tracker (a phone)."""
+    for st in fl.hass.states.async_all("person"):
+        if st.attributes.get("user_id") == user.id and st.attributes.get("device_trackers"):
+            return True
+    return False
+
+
 def perms_for(fl: FamilyLocator, user: User | None) -> dict[str, Any]:
     if user is None or user.is_admin:
         return dict(FULL)
-    return clean(fl.data.get("access", {}).get(user.id))
+    stored = fl.data.get("access", {}).get(user.id)
+    if stored is None:
+        return dict(NEW_LOGIN) if has_phone(fl, user) else dict(DISPLAY)
+    return clean(stored)
 
 
 def tracker_id(fl: FamilyLocator, mid: str) -> str:
@@ -125,6 +139,7 @@ async def async_list_logins(fl: FamilyLocator) -> list[dict[str, Any]]:
             "name": user.name or "",
             "admin": user.is_admin,
             "persons": sorted(people.get(user.id, [])),
+            "phone": has_phone(fl, user),
             "perms": perms_for(fl, user),
             "custom": user.id in stored,
         })

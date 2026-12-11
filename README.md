@@ -120,8 +120,9 @@ exclude:                # people never shown on this card
 Tapping a person (or their pin) zooms to where they are right now and follows them live. Their trips are listed beside
 the map; tap one to see it on the map, and close it to go back to following them.
 
-**Hide people who aren't family.** Home Assistant makes a person for every login, including logins for MQTT or other
-apps. As an admin, tap that person and choose **Hide from map**. They're hidden for everyone; you can bring them back
+**Only people with a phone are shown.** Home Assistant makes a person for every login, including wall displays and
+logins for MQTT or other apps. Anyone without a phone (no device tracker) is left off automatically. To hide someone
+else, tap them as an admin and choose **Hide from map**. They're hidden for everyone; you can bring them back
 from **Hidden from the map** at the bottom of the People list.
 
 ## Add your family
@@ -151,8 +152,11 @@ Home Assistant's phone apps can't show a live map as a home-screen widget, but y
 
 Admins always see everything. For anyone else with a Home Assistant login, tap them on the map and choose
 **Permissions**: pick who they can see, whether they see trip history (everyone's, only their own, or none) and
-whether they can follow someone live. Logins that aren't a person, like a wall tablet, are under **Phones →
-Permissions for other logins**. Details and limits are in [SECURITY.md](SECURITY.md#permissions-for-each-login).
+whether they can follow someone live.
+
+**Wall displays and tablets:** a login without a phone (a wall display, a kitchen tablet, a login made for MQTT)
+is never shown on the map or in the People list, and it sees everything by default, like an admin, without being
+able to change anything. To limit one, use **Phones → Permissions for wall displays and other logins**. Details and limits are in [SECURITY.md](SECURITY.md#permissions-for-each-login).
 
 ## Saved places and alerts
 

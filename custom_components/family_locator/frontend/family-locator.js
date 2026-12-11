@@ -1221,7 +1221,9 @@
     _update() {
       const h = this._hass;
       if (!h || !this._root) return;
-      const all = Object.keys(h.states).filter((id) => id.startsWith('person.')).sort();
+      // Only people with a phone (at least one tracker) belong on the map. Logins for wall displays,
+      // MQTT or other apps get a person in Home Assistant too, but there's nothing to track.
+      const all = Object.keys(h.states).filter((id) => id.startsWith('person.') && (h.states[id].attributes.device_trackers || []).length).sort();
       const linked = new Set(all.flatMap((p) => h.states[p].attributes.device_trackers || []));
       for (const id of Object.keys(h.states).sort()) if (id.startsWith('device_tracker.family_locator_') && !linked.has(id)) all.push(id);
       const everyone = all.filter((p) => !this._isHidden(p));
@@ -1841,7 +1843,7 @@
         const flm = tState && tState.attributes.member_id;
         const help = flm ? (tState.attributes.status === 'waiting_for_phone' ? '<div class="help">Waiting for their phone to connect. Send them a setup link from the Phones section below.</div>' : '')
           : has ? '' : '<div class="help">Location isn\'t on for this phone yet. Send them a Family Locator setup link from the Phones section below.'
-            + (this._isAdmin() && this._flOk ? ' Not someone you track (for example a login for MQTT or another app)? Tap them and choose Hide from map.' : '') + '</div>';
+            + (this._isAdmin() && this._flOk ? ' Not someone you track? Tap them and choose Hide from map.' : '') + '</div>';
         return `<button class="person ${cls}" data-person="${esc(id)}">${this._avatar(id)}<div class="info"><div class="row1"><span class="nm">${esc(name)}</span><span class="st">${esc(status)}</span></div>${addr}<div class="chips">${chips.join('')}</div>${help}</div></button>`;
       }).join('');
     }
@@ -1893,7 +1895,7 @@
           <button class="btn small ghost danger" data-act="fl-del" data-id="${esc(m.id)}">${this._confirm === 'fl:' + m.id ? 'Tap again' : 'Remove'}</button></div>`;
       }).join('');
       return `<div class="sech"><div class="sec">Phones</div><button class="btn small ghost" data-act="fl-add">+ Add person</button></div>${rows || '<div class="empty">No phones yet. Tap “Add person” to send someone a setup link.</div>'}<div class="hint">Each person gets a one-time setup link for the free OwnTracks app (iPhone or Android). Links expire after 24 hours. “New phone” makes a fresh link and disconnects their old phone.</div>`
-        + '<div class="row"><button class="btn small ghost" data-act="acc-others"><ha-icon icon="mdi:account-lock-outline"></ha-icon>Permissions for other logins (tablets, guests)</button></div>';
+        + '<div class="row"><button class="btn small ghost" data-act="acc-others"><ha-icon icon="mdi:account-lock-outline"></ha-icon>Permissions for wall displays and other logins</button></div>';
     }
 
     _hiddenHtml() {
@@ -1946,11 +1948,11 @@
       const f = this._form;
       const done = '<div class="row"><button class="btn ghost" data-act="cancel">Done</button></div>';
       if (f.loading) return '<div class="form"><div class="fh">Other logins</div><div class="sub">Loading…</div></div>';
-      const rows = (f.logins || []).filter((u) => !u.persons.length && !u.admin).map((u) => `<div class="place"><ha-icon icon="mdi:tablet-dashboard"></ha-icon><div class="pn">${esc(u.name || 'Unnamed login')}</div><div class="pw">${esc(this._permSummary(u.perms))}</div>
+      const rows = (f.logins || []).filter((u) => !u.phone && !u.admin).map((u) => `<div class="place"><ha-icon icon="mdi:tablet-dashboard"></ha-icon><div class="pn">${esc(u.name || 'Unnamed login')}</div><div class="pw">${esc(this._permSummary(u.perms))}</div>
           <button class="btn small ghost" data-act="acc-open" data-uid="${esc(u.id)}">Change</button></div>`).join('');
       return `<div class="form"><div class="fh">Other logins</div>
-        <div class="sub">Home Assistant logins that aren't a person on the map, like a wall tablet or a guest account. People with their own login are changed from their page: tap them, then Permissions.</div>
-        ${f.err ? `<div class="msg">${esc(f.err)}</div>` : rows || '<div class="empty">No other logins. Administrators always see everything, so they aren\'t listed.</div>'}
+        <div class="sub">Logins without a phone, like a wall display, a kitchen tablet or a login for MQTT. They aren't on the map, and they see everything by default so a family screen just works. Tap Change to limit one. People with a phone are changed from their page: tap them, then Permissions.</div>
+        ${f.err ? `<div class="msg">${esc(f.err)}</div>` : rows || '<div class="empty">No logins without a phone. Administrators always see everything, so they aren\'t listed.</div>'}
         ${done}</div>`;
     }
 

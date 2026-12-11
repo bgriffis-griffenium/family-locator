@@ -51,8 +51,11 @@ Family Locator checks these rules inside Home Assistant for every request, so hi
 standing in the way. The `family_locator.watch` and `family_locator.test_crash_alert` actions are admin-only when
 a person runs them (automations and scripts can still use them).
 
-Logins that already existed when you updated to 0.3.0 keep everything they could do before. Logins added after that
-start with "see everyone, only their own trips, no live" until an admin changes it.
+Logins that already existed when you updated to 0.3.0 keep everything they could do before. A family member's
+login added after that (one whose person has a phone) starts with "see everyone, only their own trips, no live"
+until an admin changes it. A login without a phone, such as a wall display or kitchen tablet, is treated as a family
+screen and sees everything by default (it still can't change settings). If you give a guest a login without a
+phone, limit it under **Phones → Permissions for wall displays and other logins**.
 
 **What this can't do:** Home Assistant shows every login the current state of every device tracker, and it keeps a
 short location history of its own (10 days by default) that any login can open on its Map and History pages. Home

@@ -14,6 +14,9 @@
 - **Status sensor** per person (`sensor.family_locator_<name>_status`: "At School since 3:15 PM", "Driving", "No signal") for phone home-screen widgets. (#7)
 - **Fixed:** with more than one person on the map, every pin after the first was drawn too low.
 - Tapping someone with no phone no longer shows "Loading trips…" forever.
+- **People without a phone are left off the map and People list automatically** (wall displays, MQTT logins).
+- **Wall displays see everything by default:** a login without a phone sees everyone, all trips and live follow,
+  like an admin, but can't change anything. An admin can still limit it.
 - **Hide people from the map**, such as logins made for MQTT or other apps (admins: tap them → Hide from map), or with
   the card's new `exclude:` option.
 - **The map library now ships with the integration** instead of loading from unpkg.com, so the map works without
