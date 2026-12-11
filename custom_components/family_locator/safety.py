@@ -157,7 +157,7 @@ class CrashWatch:
         ]
         self._notify(
             svc, f"{pre}Are you OK?",
-            f"It looks like you stopped suddenly from {case['from_mph']} mph. "
+            f"It looks like you stopped suddenly from {self.fl.speed_text(case['from_mph'])}. "
             f"If you don't answer in {left}, your family will be alerted.",
             data,
         )
@@ -175,9 +175,9 @@ class CrashWatch:
         case["stage"] = "done"
         case["closed"] = time.time()
         pre = "TEST: " if case["test"] else ""
-        when = time.strftime("%-I:%M %p", time.localtime(case["t"]))
+        when = self.fl.clock(case["t"])
         maps = f"https://maps.google.com/?q={case['lat']:.6f},{case['lon']:.6f}"
-        msg = f"{first} stopped suddenly from {case['from_mph']} mph at {when} and {why}. Tap to see where."
+        msg = f"{first} stopped suddenly from {self.fl.speed_text(case['from_mph'])} at {when} and {why}. Tap to see where."
         data = self._loud(f"fl_crash_alert_{mid}")
         data.update({
             "clickAction": "/mobile-dashboard/home", "url": "/mobile-dashboard/home",

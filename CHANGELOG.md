@@ -8,6 +8,12 @@
 - **Tap a person to follow them live.** Tapping someone zooms to where they are and follows them. Trips stay in the
   list until you tap one; closing a trip goes back to following. Add `on_person_tap: trail` to keep the old view.
   (Thanks @rainman149, #6)
+- **Status above every pin** on the map, like "Driving · 45 mph" or "School · 20 min". (Thanks @HQOFIQ, #7)
+- **km/h and km** when Home Assistant uses the metric system, including crash alerts (or set `units:` on the card). (#7)
+- **Map-only mode** (`map_only: true`) for a full-screen map on phones. (#7)
+- **Status sensor** per person (`sensor.family_locator_<name>_status`: "At School since 3:15 PM", "Driving", "No signal") for phone home-screen widgets. (#7)
+- **Fixed:** with more than one person on the map, every pin after the first was drawn too low.
+- Tapping someone with no phone no longer shows "Loading trips…" forever.
 - **Hide people from the map**, such as logins made for MQTT or other apps (admins: tap them → Hide from map), or with
   the card's new `exclude:` option.
 - **The map library now ships with the integration** instead of loading from unpkg.com, so the map works without

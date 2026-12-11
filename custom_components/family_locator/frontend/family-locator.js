@@ -53,6 +53,19 @@
   };
   const mi = (p, q) => miles(p.lat, p.lon, q.lat, q.lon);
   const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  // Units follow Home Assistant's unit system (metric: km/h and km), or the card's `units:` option.
+  const U = { metric: false };
+  const KM = 1.609344;
+  const spd = (mph) => Math.round(U.metric ? mph * KM : mph);
+  const spdU = () => (U.metric ? 'km/h' : 'mph');
+  const distNum = (mi) => (U.metric ? mi * KM : mi);
+  const dist = (mi) => { const v = distNum(mi); return (v < 10 ? v.toFixed(1) : String(Math.round(v))) + (U.metric ? ' km' : ' mi'); };
+  const short = (ms) => {
+    const m = Math.max(1, Math.round(ms / 60000));
+    if (m < 60) return m + ' min';
+    const hr = Math.round(m / 60);
+    return hr < 24 ? hr + ' hr' : Math.round(hr / 24) + ' d';
+  };
   const fmtDur = (ms) => {
     const m = Math.max(1, Math.round(ms / 60000));
     if (m < 60) return m + ' min';
@@ -458,6 +471,12 @@
   .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:#e8f4ff}
   .chk input{width:18px;height:18px;accent-color:#4fd1ff}
   .row.acts{flex-wrap:wrap}
+  .maponly .side,.maponly .hours{display:none}
+  .maponly .body{display:flex;flex-direction:column}
+  .maponly .mapbox{flex:1;min-height:320px}
+  @media (max-width:700px) and (orientation:portrait){
+    .maponly .mapbox{height:calc(100vh - 140px);height:calc(100dvh - 140px)}
+  }
   .picks{display:flex;flex-direction:column;gap:6px;padding:2px 0 4px 26px}
   .geo{display:block;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);font-size:13px;line-height:1.35}
   .msg{font-size:13px;color:#ffcf8a;line-height:1.4}
@@ -490,12 +509,16 @@
   .tt{display:flex;justify-content:space-between;font-size:13px;color:#9fb6cc;font-weight:600}
   .lv{color:#3ddc84;animation:blink 1.6s infinite}
   @keyframes blink{50%{opacity:.4}}
-  .pm{position:relative;width:44px;height:44px;cursor:pointer}
+  .pm{position:absolute;width:44px;height:44px;cursor:pointer}
   .pm .pav{position:absolute;inset:0;border-radius:50%;border:3px solid var(--c);background:#0b1424;display:grid;place-items:center;font:700 14px system-ui,sans-serif;color:#fff;box-shadow:0 0 14px var(--c);overflow:hidden}
   .pm .pav img{width:100%;height:100%;object-fit:cover}
   :host([offscreen]) *{animation-play-state:paused!important}
   .pm .pulse{position:absolute;inset:-10px;border-radius:50%;background:var(--c);opacity:.35;animation:pulse 2.2s ease-out infinite;pointer-events:none}
   @keyframes pulse{0%{transform:scale(.5);opacity:.5}100%{transform:scale(1.6);opacity:0}}
+  .pm .pst{position:absolute;bottom:52px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:3px 8px;border-radius:10px;background:rgba(8,18,32,.92);border:1px solid rgba(255,255,255,.18);font:600 11.5px system-ui,sans-serif;color:#e8f4ff;box-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:none}
+  .pm .pst.drive{color:#3ddc84;border-color:rgba(61,220,132,.5)}
+  .pm .pst.home{color:#4fd1ff}
+  .pm .pst.off{color:#ffb020;border-color:rgba(255,176,32,.5)}
   .pm .ptag{position:absolute;top:50px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:2px 8px;border-radius:8px;background:rgba(8,18,32,.88);border:1px solid var(--c);font:600 12px system-ui,sans-serif;color:#fff}
   .pin{width:16px;height:16px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 10px rgba(0,0,0,.7)}
   .pin.a{background:#3ddc84}.pin.b{background:#ff5470}
@@ -544,6 +567,8 @@
       this._sig = '';
     }
     set hass(h) {
+      const u = this._config.units;
+      U.metric = u === 'metric' || (u !== 'imperial' && !!(h.config && h.config.unit_system && h.config.unit_system.length === 'km'));
       this._hass = flView(h);
       if (!this._root) this._init();
       if (this._fbMap) this._fbMap.hass = h;
@@ -577,7 +602,7 @@
       const mobile = !!this._config.mobile;
       const modes = [['map', 'mdi:map', 'Map'], ['sat', 'mdi:satellite-variant', 'Satellite'], ['3d', 'mdi:city-variant-outline', '3D']];
       this._root.innerHTML = `<link rel="stylesheet" href="${ML_CSS}"><style>${PM_CSS}</style>
-        <div class="wrap ${mobile ? 'mobile' : ''} ${this._lite() ? 'lite' : ''}">
+        <div class="wrap ${mobile ? 'mobile' : ''} ${this._lite() ? 'lite' : ''} ${this._config.map_only ? 'maponly' : ''}">
           <header>
             <button class="back" title="Back"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
             <div class="ttl"><ha-icon icon="mdi:radar"></ha-icon><span>${esc(this._config.title)}</span></div>
@@ -877,7 +902,8 @@
         const el = m.getElement();
         const name = a.friendly_name || pid;
         const pic = a.entity_picture ? `<img src="${esc(a.entity_picture)}" alt="">` : esc(initials(name));
-        const html = `<div class="pulse"></div><div class="pav">${pic}</div><div class="ptag">${esc(String(name).split(' ')[0])}</div>`;
+        const pst = this._statusOf(pid);
+        const html = `<div class="pulse"></div><div class="pst ${pst.cls}">${esc(this._pinStatus(pid))}</div><div class="pav">${pic}</div><div class="ptag">${esc(String(name).split(' ')[0])}</div>`;
         if (el._h !== html) { el.innerHTML = html; el._h = html; }
         el.style.setProperty('--c', this._color(pid));
         m.setLngLat([a.longitude, a.latitude]);
@@ -929,8 +955,9 @@
         return;
       }
       const card = this._root.querySelector('.tripcard');
-      const bottom = card.classList.contains('show') ? card.offsetHeight + 30 : 50;
-      map.fitBounds(b, { padding: { top: 60, bottom, left: 50, right: 60 }, maxZoom: deep ? 17 : 15.5, duration: 800 });
+      // Room for the status label above each pin and the name below it.
+      const bottom = card.classList.contains('show') ? card.offsetHeight + 40 : 70;
+      map.fitBounds(b, { padding: { top: 110, bottom, left: 90, right: 90 }, maxZoom: deep ? 17 : 15.5, duration: 800 });
     }
 
     /* ---------- history + trips ---------- */
@@ -1435,7 +1462,9 @@
 
     _placeFormHtml() {
       const f = this._form;
-      const sizes = [[50, 'Small (about 150 ft) – a house'], [100, 'Medium (about 330 ft) – a house and yard'], [200, 'Large (about 650 ft) – a school or store'], [400, 'Extra large (about ¼ mile) – a campus']];
+      const sizes = U.metric
+        ? [[50, 'Small (about 50 m) – a house'], [100, 'Medium (about 100 m) – a house and garden'], [200, 'Large (about 200 m) – a school or shop'], [400, 'Extra large (about 400 m) – a campus']]
+        : [[50, 'Small (about 150 ft) – a house'], [100, 'Medium (about 330 ft) – a house and yard'], [200, 'Large (about 650 ft) – a school or store'], [400, 'Extra large (about ¼ mile) – a campus']];
       return `<div class="form">
         <div class="fh">New place</div>
         <label class="f">Name</label>
@@ -1771,39 +1800,22 @@
       if (!this._persons.length) return '<div class="empty">No people yet. Add them in Settings → People.</div>';
       return this._persons.map((id) => {
         const s = h.states[id], a = s.attributes;
-        const trk = this._trk(id);
-        const tState = trk ? h.states[trk] : null;
         const name = a.friendly_name || id;
-        const has = a.latitude != null && a.longitude != null;
-        let status = !has && (s.state === 'unknown' || s.state === 'unavailable') ? 'Location off' : placeName(s.state);
-        const fls = tState && FL_STATUS[tState.attributes.status];
-        if (fls) status = fls;
-        // On the move and not at a saved place: say how they're moving instead of just "Away".
-        let moving = false;
-        if (!fls && has && s.state === 'not_home') {
-          const rec = this._hist[id], liveTrip = rec && rec.trips ? rec.trips.find((x) => x.live) : null;
-          const mv = tState || s, sp = +mv.attributes.speed;
-          const fresh = Date.now() - new Date(seenAt(mv)).getTime() < 3 * 60e3;
-          if (liveTrip) { status = this._moveLabel(id, liveTrip).replace(' (stopped)', ''); moving = true; }
-          else if (fresh && sp >= 0 && sp * 2.23694 >= 10) { status = 'Driving'; moving = true; }
-        }
-        let cls = !has && s.state !== 'home' && s.state !== 'not_home' ? 'off' : s.state === 'home' ? 'home' : s.state === 'not_home' ? 'away' : 'zone';
-        if (fls) cls = 'off';
-        else if (moving) cls = 'drive';
+        const { status, cls, fls, has, trk, tState } = this._statusOf(id);
         const ts = tState || s;
         const ageMin = (Date.now() - new Date(seenAt(ts)).getTime()) / 60000;
         const chips = [];
-        let spd = tState ? tState.attributes.speed : null;
-        if (spd != null && (isNaN(+spd) || +spd < 0)) spd = null;
-        if (has && spd != null && ageMin < 15) {
-          const mph = +spd * 2.23694;
-          chips.push(`<span class="chip ${mph >= 5 ? 'moving' : ''}"><ha-icon icon="${mph >= 5 ? 'mdi:speedometer' : 'mdi:map-marker'}"></ha-icon>${mph >= 1 ? Math.round(mph) + ' mph' : 'Stopped'}</span>`);
+        let ms = tState ? tState.attributes.speed : null;
+        if (ms != null && (isNaN(+ms) || +ms < 0)) ms = null;
+        if (has && ms != null && ageMin < 15) {
+          const mph = +ms * 2.23694;
+          chips.push(`<span class="chip ${mph >= 5 ? 'moving' : ''}"><ha-icon icon="${mph >= 5 ? 'mdi:speedometer' : 'mdi:map-marker'}"></ha-icon>${mph >= 1 ? spd(mph) + ' ' + spdU() : 'Stopped'}</span>`);
         }
         if (has && home && s.state !== 'home' && home.attributes.latitude != null) {
           // Distance home by road: from Family Locator when it has it, else worked out here. Never a straight line.
           const fa = tState && tState.attributes;
           const dr = fa && fa.drive_home_miles != null ? { mi: +fa.drive_home_miles, min: +fa.drive_home_minutes } : this._drive && this._drive[id];
-          if (dr && dr.mi != null) chips.push(`<span class="chip"><ha-icon icon="mdi:car"></ha-icon>${dr.mi < 10 ? dr.mi.toFixed(1) : Math.round(dr.mi)} mi · ${fmtDur(dr.min * 60000)} from home</span>`);
+          if (dr && dr.mi != null) chips.push(`<span class="chip"><ha-icon icon="mdi:car"></ha-icon>${dist(dr.mi)} · ${fmtDur(dr.min * 60000)} from home</span>`);
           else chips.push(`<span class="chip dim"><ha-icon icon="mdi:car"></ha-icon>Working out the drive home…</span>`);
         }
         const batE = this._devEnt(trk, '_battery_level');
@@ -1832,6 +1844,41 @@
             + (this._isAdmin() && this._flOk ? ' Not someone you track (for example a login for MQTT or another app)? Tap them and choose Hide from map.' : '') + '</div>';
         return `<button class="person ${cls}" data-person="${esc(id)}">${this._avatar(id)}<div class="info"><div class="row1"><span class="nm">${esc(name)}</span><span class="st">${esc(status)}</span></div>${addr}<div class="chips">${chips.join('')}</div>${help}</div></button>`;
       }).join('');
+    }
+
+    // One person's status, shared by the People list and the label above their pin.
+    _statusOf(id) {
+      const h = this._hass, s = h.states[id], a = s.attributes;
+      const trk = this._trk(id);
+      const tState = trk ? h.states[trk] : null;
+      const has = a.latitude != null && a.longitude != null;
+      let status = !has && (s.state === 'unknown' || s.state === 'unavailable') ? 'Location off' : placeName(s.state);
+      const fls = tState && FL_STATUS[tState.attributes.status];
+      if (fls) status = fls;
+      // On the move and not at a saved place: say how they're moving instead of just "Away".
+      let moving = false, mph = null;
+      if (!fls && has && s.state === 'not_home') {
+        const rec = this._hist[id], liveTrip = rec && rec.trips ? rec.trips.find((x) => x.live) : null;
+        const mv = tState || s, sp = +mv.attributes.speed;
+        const fresh = Date.now() - new Date(seenAt(mv)).getTime() < 3 * 60e3;
+        if (fresh && sp >= 0) mph = sp * 2.23694;
+        if (liveTrip) { status = this._moveLabel(id, liveTrip).replace(' (stopped)', ''); moving = true; }
+        else if (mph != null && mph >= 10) { status = 'Driving'; moving = true; }
+      }
+      let cls = !has && s.state !== 'home' && s.state !== 'not_home' ? 'off' : s.state === 'home' ? 'home' : s.state === 'not_home' ? 'away' : 'zone';
+      if (fls) cls = 'off';
+      else if (moving) cls = 'drive';
+      return { status, cls, fls, has, moving, mph, trk, tState };
+    }
+
+    // The short line above someone's pin: "Driving · 45 mph", "Home · 2 hr", "No signal".
+    _pinStatus(id) {
+      const s = this._hass.states[id];
+      const st = this._statusOf(id);
+      if (st.cls === 'off') return st.status;
+      if (st.moving) return st.status + (st.mph != null && st.mph >= 1 ? ` · ${spd(st.mph)} ${spdU()}` : '');
+      const since = s.last_changed || s.last_updated;
+      return st.status + (since ? ' · ' + short(Date.now() - new Date(since).getTime()) : '');
     }
 
     _phonesHtml() {
@@ -1987,9 +2034,10 @@
       const range = { 24: 'last 24 hours', 72: 'last 3 days', 168: 'last 7 days' }[this._hours] || 'selected time';
       const first = String(a.friendly_name || pid).split(' ')[0];
       let html = `<button class="allback"><ha-icon icon="mdi:chevron-left"></ha-icon>Everyone</button>
-        <div class="tphead">${this._avatar(pid, true)}<div><div class="nm">${esc(first)}'s trips</div><div class="sub">${trips.length} trip${trips.length === 1 ? '' : 's'} · ${total.toFixed(1)} mi · ${range}</div></div></div>`
+        <div class="tphead">${this._avatar(pid, true)}<div><div class="nm">${esc(first)}'s trips</div><div class="sub">${trips.length} trip${trips.length === 1 ? '' : 's'} · ${dist(total)} · ${range}</div></div></div>`
         + (this._isAdmin() ? `<div class="row acts"><button class="btn small ghost" data-act="new-alert" data-for="${esc(pid)}">+ New alert for ${esc(first)}</button>${a.user_id && a.user_id !== this._hass.user.id ? `<button class="btn small ghost" data-act="kid-toggle" data-id="${esc(pid)}">${this._isKidPerson(pid) ? 'Kid ✓ (tap to undo)' : 'Mark as kid'}</button><button class="btn small ghost" data-act="acc-open" data-uid="${esc(a.user_id)}" data-pid="${esc(pid)}"><ha-icon icon="mdi:account-lock-outline"></ha-icon>Permissions</button>` : ''}${!this._isOwn(pid) && this._flOk ? `<button class="btn small ghost" data-act="hide-person" data-id="${esc(pid)}"><ha-icon icon="mdi:eye-off-outline"></ha-icon>${this._confirm === 'hide:' + pid ? 'Tap again to hide' : 'Hide from map'}</button>` : ''}</div>` : '');
       if (!this._canHist(pid)) return html + `<div class="empty">Trip history for ${esc(first)} is turned off for your login. An admin can change this under Permissions.</div>`;
+      if (!this._trk(pid)) return html + `<div class="empty">No phone is sharing ${esc(first)}'s location, so there are no trips yet.${this._isAdmin() ? ' Send them a setup link from the Phones section, or if this isn\'t someone you track, tap Hide from map.' : ''}</div>`;
       if (!rec || (!rec.ok && !rec.err)) return html + '<div class="empty">Loading trips…</div>';
       if (!rec.ok && rec.err) return html + `<div class="empty">Couldn't load the location history: ${esc(rec.err)}</div>`;
       if (!trips.length) return html + `<div class="empty">No trips in the ${range}. Trips show up here once the phone has shared its location while driving or walking somewhere.</div>`;
@@ -2002,7 +2050,7 @@
         html += `<button class="trip ${t.live ? 'live' : ''} ${this._trip === t.t0 || (this._followTrail && t.live) ? 'sel' : ''}" data-trip="${t.t0}">
           <div class="tt"><span>${fmtTime(t.t0)} – ${t.live ? 'now' : fmtTime(t.t1)}</span>${t.live ? '<span class="lv">● Live</span>' : ''}</div>
           <div class="route"><span>${esc(from)}</span><ha-icon icon="mdi:arrow-right"></ha-icon><span>${esc(to)}</span></div>
-          <div class="chips">${t.live ? '<span class="chip follow-go"><ha-icon icon="mdi:crosshairs-gps"></ha-icon>Tap to see the route so far</span>' : ''}<span class="chip"><ha-icon icon="mdi:map-marker-distance"></ha-icon>${t.dist.toFixed(1)} mi</span><span class="chip"><ha-icon icon="mdi:timer-outline"></ha-icon>${fmtDur(t.t1 - t.t0)}</span>${t.maxMph >= 5 ? `<span class="chip"><ha-icon icon="mdi:speedometer"></ha-icon>top ${Math.round(t.maxMph)} mph</span>` : ''}${t.pts.some((p) => p.bf) ? '<span class="chip dim"><ha-icon icon="mdi:signal-off"></ha-icon>Filled in after no signal</span>' : ''}</div>
+          <div class="chips">${t.live ? '<span class="chip follow-go"><ha-icon icon="mdi:crosshairs-gps"></ha-icon>Tap to see the route so far</span>' : ''}<span class="chip"><ha-icon icon="mdi:map-marker-distance"></ha-icon>${dist(t.dist)}</span><span class="chip"><ha-icon icon="mdi:timer-outline"></ha-icon>${fmtDur(t.t1 - t.t0)}</span>${t.maxMph >= 5 ? `<span class="chip"><ha-icon icon="mdi:speedometer"></ha-icon>top ${spd(t.maxMph)} ${spdU()}</span>` : ''}${t.pts.some((p) => p.bf) ? '<span class="chip dim"><ha-icon icon="mdi:signal-off"></ha-icon>Filled in after no signal</span>' : ''}</div>
         </button>`;
       }
       return html;
@@ -2047,7 +2095,7 @@
       else if (lbl) where = `<b>${esc(lbl.addr || lbl.short)}</b>`;
       else where = 'Looking up address…';
       tc.innerHTML = `${close}<div class="follow">
-          <div class="spd"><b>${moving ? Math.round(mph) : 0}</b><span>mph</span></div>
+          <div class="spd"><b>${moving ? spd(mph) : 0}</b><span>${spdU()}</span></div>
           <div class="fi"><div class="mode ${moving ? '' : 'stopped'}"><ha-icon icon="${icon}"></ha-icon>${esc(mode)}</div>
           <div class="where">${where}</div>
           <div class="sub">${FL_STATUS[st.attributes.status] ? esc(FL_STATUS[st.attributes.status]) + ' · last seen ' : 'Updated '}${ago(seenAt(st))}</div></div>
@@ -2078,7 +2126,7 @@
       tc.innerHTML = `<button class="tclose" title="Close trip"><ha-icon icon="mdi:close"></ha-icon></button>
         <div class="route big"><span class="dot a"></span><span>${esc(from)}</span><ha-icon icon="mdi:arrow-right"></ha-icon><span class="dot b"></span><span>${esc(to)}</span></div>
         <div class="sub">${esc(dayLabel(t.t0))} · ${fmtTime(t.t0)} – ${t.live ? 'now' : fmtTime(t.t1)}</div>
-        <div class="stats"><div><b>${t.dist.toFixed(1)}</b><span>miles</span></div><div><b>${fmtDur(t.t1 - t.t0)}</b><span>time</span></div><div><b>${Math.round(t.avgMph)}</b><span>avg mph</span></div><div><b>${t.maxMph ? Math.round(t.maxMph) : '–'}</b><span>top mph</span></div></div>`;
+        <div class="stats"><div><b>${distNum(t.dist).toFixed(1)}</b><span>${U.metric ? 'km' : 'miles'}</span></div><div><b>${fmtDur(t.t1 - t.t0)}</b><span>time</span></div><div><b>${spd(t.avgMph)}</b><span>avg ${spdU()}</span></div><div><b>${t.maxMph ? spd(t.maxMph) : '–'}</b><span>top ${spdU()}</span></div></div>`;
       tc.classList.add('show');
     }
   }

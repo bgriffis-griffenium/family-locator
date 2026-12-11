@@ -17,7 +17,7 @@ Free and open source. Works with **iPhone and Android** through the free [OwnTra
 
 | | |
 |---|---|
-| 📍 **Live family map** | Everyone on one map (street, satellite or 3D) with their place, speed and phone battery. |
+| 📍 **Live family map** | Everyone on one map (street, satellite or 3D) with their place, speed and phone battery. Each pin shows their status, like "Driving · 45 mph" or "School · 20 min". |
 | 🚗 **Driving and walking** | Shows "Driving" or "Walking" while someone is moving, then the place name when they arrive. |
 | 🛣️ **Real drive time home** | Distance and time home **by road**, never a straight line. |
 | 🧭 **Trips** | Every trip is logged with start, end, miles, time, average and top speed. Trip lines follow the real roads. |
@@ -111,6 +111,8 @@ title: Family Locator   # header text
 hours: 24               # how much trip history to show at first (24, 72 or 168)
 map_mode: sat           # map, sat or 3d (the app remembers the last choice)
 on_person_tap: follow   # follow (default): jump to them and follow live; trail: show all their trips at once
+map_only: false         # true: just the map, full screen (great on a phone); admins keep a full card elsewhere
+units: auto             # auto (follows Home Assistant), metric (km/h, km) or imperial (mph, miles)
 exclude:                # people never shown on this card
   - person.mqtt
 ```
@@ -135,6 +137,15 @@ Full walkthrough with screenshots: **[docs/adding-family.md](docs/adding-family.
 When it's connected, the Phones list shows **Live** or **Online · 🔒 encrypted**.
 
 Got a new phone? Tap **New phone** next to the person and send them the fresh link. The old phone stops working right away.
+
+## On your phone
+
+Home Assistant's phone apps can't show a live map as a home-screen widget, but you can get close:
+
+- **One tap to the map.** Make a dashboard page with just `type: custom:people-map-card` and `map_only: true`, using the **Panel** layout.
+  - **Android:** Home Assistant app → Settings → Companion app → **Manage shortcuts** → Dashboard, enter that page's path (for example `/family-map/0`), then **pin** it to your home screen.
+  - **iPhone:** add the Home Assistant **Open Page** widget and pick that page.
+- **Everyone's status on your home screen.** Each person has a `sensor.family_locator_<name>_status` with plain words like "At School since 3:15 PM", "Driving" or "No signal". Add it to the Home Assistant **Entities** or **Sensors** widget (iPhone) or the **Entity State** widget (Android).
 
 ## Who can see what
 
@@ -172,7 +183,9 @@ To test it on one phone (nobody else is alerted): **Developer tools → Actions*
 
 Both are admin-only when a person runs them from the dashboard; automations and scripts can always use them.
 
-Each person also gets a `device_tracker.family_locator_<name>` entity (with status, speed, battery, drive time home and more) and a phone battery sensor. You can use them anywhere in Home Assistant.
+Each person also gets a `device_tracker.family_locator_<name>` entity (with status, speed, battery, drive time home and more), a phone battery sensor and a status sensor (`sensor.family_locator_<name>_status`). You can use them anywhere in Home Assistant.
+
+Speeds and distances follow your Home Assistant unit system (**Settings → System → General**), so metric homes see km/h and km.
 
 ## Troubleshooting
 

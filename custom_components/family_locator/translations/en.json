@@ -17,7 +17,7 @@
         "title": "Family Locator options",
         "data": {
           "retention_days": "Keep location history for (days)",
-          "move_speed_mph": "Switch phones to live tracking above this speed (mph)"
+          "move_speed_mph": "Switch phones to live tracking above this speed (mph; 15 mph is about 24 km/h)"
         }
       }
     }

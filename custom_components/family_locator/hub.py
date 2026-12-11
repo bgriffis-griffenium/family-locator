@@ -19,6 +19,7 @@ import aiohttp
 from aiohttp import web
 
 from homeassistant.components import webhook
+from homeassistant.const import UnitOfLength
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
@@ -159,6 +160,17 @@ class FamilyLocator:
 
     async def async_save(self) -> None:
         await self._save()
+
+    # ---------- units: follow Home Assistant's unit system ----------
+    @property
+    def metric(self) -> bool:
+        return self.hass.config.units.length_unit == UnitOfLength.KILOMETERS
+
+    def speed_text(self, mph: float) -> str:
+        return f"{round(mph * 1.609344)} km/h" if self.metric else f"{round(mph)} mph"
+
+    def clock(self, ts: float) -> str:
+        return time.strftime("%H:%M" if self.metric else "%-I:%M %p", time.localtime(ts))
 
     async def async_housekeeping(self) -> None:
         """Expire invites, prune old points, end finished live-watch sessions."""

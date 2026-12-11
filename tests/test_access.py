@@ -176,3 +176,40 @@ async def test_admin_hides_someone_from_the_map(hass, hass_ws_client, hass_admin
     r = await _call(admin, type="family_locator/hidden/set", entity_id="person.mqtt", hidden=False)
     assert r["result"]["hidden"] == []
     assert fl.data["hidden"] == []
+
+
+async def test_status_sensor_for_phone_widgets(hass, family):
+    """A plain-words status per person, for home-screen widgets."""
+    import time as _t
+
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+    from custom_components.family_locator.const import SIGNAL_MEMBER_UPDATED
+
+    fl, _kid = family
+    assert await async_setup_component(hass, "zone", {})
+    await hass.async_block_till_done()
+    home = (hass.config.latitude, hass.config.longitude)
+    assert hass.states.get("sensor.family_locator_kid_status").state == "Not connected yet"
+
+    fl.last["kid"] = {"tst": _t.time(), "lat": home[0], "lon": home[1], "acc": 10, "vel": 0}
+    async_dispatcher_send(hass, SIGNAL_MEMBER_UPDATED.format("kid"))
+    await hass.async_block_till_done()
+    st = hass.states.get("sensor.family_locator_kid_status")
+    assert st.state.startswith("Home since "), st.state
+    assert st.attributes["label"] == "Home"
+
+    fl.last["kid"] = {"tst": _t.time(), "lat": home[0] + 0.2, "lon": home[1], "acc": 10, "vel": 60}
+    async_dispatcher_send(hass, SIGNAL_MEMBER_UPDATED.format("kid"))
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.family_locator_kid_status").state == "Driving"
+
+
+async def test_crash_alert_speed_follows_units(hass, family):
+    fl, _kid = family
+    from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
+
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    assert fl.speed_text(45) == "45 mph"
+    hass.config.units = METRIC_SYSTEM
+    assert fl.speed_text(45) == "72 km/h"
