@@ -342,5 +342,11 @@
  "{who} hasn't left {place} by {time}": "{who} har inte lämnat {place} kl. {time}",
  "{who} hasn't left {place} yet (it's {time})": "{who} har inte lämnat {place} än (klockan är {time})",
  "{who} leaves {place}": "{who} lämnar {place}",
- "{who} left {place}": "{who} lämnade {place}"
+ "{who} left {place}": "{who} lämnade {place}",
+ "Got it": "Uppfattat",
+ "Someone": "Någon",
+ "TEST: Crash alert acknowledged": "TEST: Olyckslarm bekräftat",
+ "{name} got the test alert.": "{name} fick testlarmet.",
+ "{name} got the crash alert for {person} and is on it.": "{name} har sett olyckslarmet för {person} och tar hand om det.",
+ "Crash alert: {name}": "Olyckslarm: {name}"
 }

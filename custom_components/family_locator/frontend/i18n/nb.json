@@ -342,5 +342,11 @@
  "{who} hasn't left {place} by {time}": "{who} har ikke forlatt {place} innen {time}",
  "{who} hasn't left {place} yet (it's {time})": "{who} har ikke forlatt {place} ennå (klokken er {time})",
  "{who} leaves {place}": "{who} forlater {place}",
- "{who} left {place}": "{who} forlot {place}"
+ "{who} left {place}": "{who} forlot {place}",
+ "Got it": "Mottatt",
+ "Someone": "Noen",
+ "TEST: Crash alert acknowledged": "TEST: Ulykkesvarsel bekreftet",
+ "{name} got the test alert.": "{name} fikk testvarselet.",
+ "{name} got the crash alert for {person} and is on it.": "{name} har sett ulykkesvarselet for {person} og tar seg av det.",
+ "Crash alert: {name}": "Ulykkesvarsel: {name}"
 }

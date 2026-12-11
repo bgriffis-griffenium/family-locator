@@ -342,5 +342,11 @@
  "{who} hasn't left {place} by {time}": "{who} no ha salido de {place} a las {time}",
  "{who} hasn't left {place} yet (it's {time})": "{who} aún no ha salido de {place} (son las {time})",
  "{who} leaves {place}": "{who} sale de {place}",
- "{who} left {place}": "{who} salió de {place}"
+ "{who} left {place}": "{who} salió de {place}",
+ "Got it": "Entendido",
+ "Someone": "Alguien",
+ "TEST: Crash alert acknowledged": "PRUEBA: Alerta de accidente confirmada",
+ "{name} got the test alert.": "{name} recibió la alerta de prueba.",
+ "{name} got the crash alert for {person} and is on it.": "{name} recibió la alerta de accidente de {person} y se está ocupando.",
+ "Crash alert: {name}": "Alerta de accidente: {name}"
 }

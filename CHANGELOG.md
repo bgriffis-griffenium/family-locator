@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.5.1
+- **"Got it" on crash alerts.** When a crash alert goes out, whoever taps **Got it** clears it from every phone,
+  and the rest of the family is told who has it, so nobody else calls around. The first tap wins. (Thanks @Jster42, #12)
 - **Crash check can be turned off.** Settings → Devices & services → Family Locator → Configure → untick
   **Crash check**. It stays on by default, and the test action still works. (Thanks @rickyrickuk, #14)
 - **Fixed: people showing up twice** on the map and in the People list. If someone already had a Home Assistant
