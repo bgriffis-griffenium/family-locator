@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+- Family Locator icon on the Integrations page and in HACS (Home Assistant 2026.3 and newer).
+- The setup message now mentions Tailscale and links to the remote-access guide properly.
+- Automatic checks (HACS and Home Assistant hassfest) run on every change.
+
 ## 0.2.0 (first public release)
 - End-to-end encryption for every phone set up with a link (new key per link, no downgrade).
 - Off-road aware trip lines: stretches away from roads are drawn exactly as recorded.
