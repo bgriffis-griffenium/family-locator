@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+- **People in the same spot no longer pile up on the map.** Their pins fan out around the spot, each with a
+  line pointing back to exactly where they are (like Life360). Zoom in or out and they regroup on their own.
+  (Thanks @HQOFIQ, #7)
+- **13 languages.** The map card, the phone setup page, crash alerts, the status sensor and the setup screens now
+  come in English, German, Spanish, French, Italian, Dutch, Portuguese, Polish, Swedish, Danish, Norwegian, Finnish
+  and Czech. The card follows each user's Home Assistant language (or set `language:` on the card); the setup page
+  follows the phone's language. (Thanks @HQOFIQ, #7)
+- **Fixed: impossible top speeds** like "top 99 mph" on a short city trip. Speeds from trackers other than
+  OwnTracks and the Home Assistant app (Traccar, car integrations…) come in their own units, so Family Locator now
+  works their speed out from how far they moved. Single bad GPS fixes that jump out and back are ignored, and top
+  speed is checked against how far the trip actually went. (Thanks @HQOFIQ, #7)
+- Trips now show **average and top speed** side by side, in the list and in the trip details.
+
 ## 0.4.0
 - **Choose how each person is located.** Besides OwnTracks, someone can be located by a tracker Home Assistant
   already has: **Google Maps location sharing**, the **Home Assistant app**, or another GPS tracker on their person.

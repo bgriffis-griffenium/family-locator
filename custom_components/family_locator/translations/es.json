@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Family Locator",
+        "description": "Los teléfonos de la familia enviarán su ubicación a este Home Assistant a través de: {via}.\n\nDespués de la configuración, añade personas desde el mapa de Family Locator y envía a cada una su enlace de configuración."
+      }
+    },
+    "abort": {
+      "already_configured": "Family Locator ya está configurado.",
+      "no_remote_access": "Family Locator necesita que tu Home Assistant sea accesible desde fuera de casa para que los teléfonos con datos móviles puedan enviar su ubicación.\n\nLo más fácil: activa el acceso remoto de Home Assistant Cloud (Nabu Casa). Alternativas gratuitas: un Cloudflare Tunnel con tu propio dominio, o Tailscale. Consulta la guía de configuración: {guide_url}\n\nLuego vuelve a añadir Family Locator."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de Family Locator",
+        "data": {
+          "retention_days": "Conservar el historial de ubicaciones durante (días)",
+          "move_speed_mph": "Cambiar los teléfonos a seguimiento en directo por encima de esta velocidad (mph; 15 mph son unos 24 km/h)"
+        }
+      }
+    }
+  },
+  "services": {
+    "watch": {
+      "name": "Seguir en directo",
+      "description": "Cambia el teléfono de una persona a seguimiento en directo de alta precisión durante un rato.",
+      "fields": {
+        "member": {
+          "name": "Miembro",
+          "description": "ID de miembro de Family Locator"
+        },
+        "minutes": {
+          "name": "Minutos",
+          "description": "Cuánto tiempo mantener activo el seguimiento en directo"
+        }
+      }
+    },
+    "test_crash_alert": {
+      "name": "Probar alerta de accidente",
+      "description": "Envía la comprobación \"¿Estás bien?\" al teléfono de un miembro, marcada como prueba, para ver cómo funciona una alerta de accidente.",
+      "fields": {
+        "member": {
+          "name": "Miembro",
+          "description": "ID de miembro de Family Locator"
+        }
+      }
+    }
+  }
+}

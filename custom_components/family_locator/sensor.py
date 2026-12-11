@@ -26,6 +26,7 @@ from .const import (
     STATUS_WAITING,
 )
 from .hub import FamilyLocator, member_device_info
+from .i18n import tr
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
@@ -156,11 +157,16 @@ class MemberStatus(SensorEntity, RestoreEntity):
     def native_value(self) -> str | None:
         if self._label is None:
             return None
+        label = self._label
+        if label.startswith("At "):
+            label = tr("At {place}", place=label[3:])
+        else:
+            label = tr(label)
         if self._label in MOVING or self._label in OFF_LABELS.values() or not self._since:
-            return self._label
+            return label
         since = dt_util.as_local(dt_util.utc_from_timestamp(self._since))
-        day = "" if since.date() == dt_util.now().date() else since.strftime("%a ")
-        return f"{self._label} since {day}{self._fl.clock(self._since)}"
+        day = "" if since.date() == dt_util.now().date() else tr(since.strftime("%a")) + " "
+        return tr("{status} since {time}", status=label, time=day + self._fl.clock(self._since))
 
     @property
     def icon(self) -> str:

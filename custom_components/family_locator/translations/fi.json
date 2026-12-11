@@ -1,0 +1,51 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Family Locator",
+        "description": "Perheen puhelimet lähettävät sijaintinsa tähän Home Assistantiin reittiä: {via}.\n\nLisää asennuksen jälkeen henkilöt Family Locator -kartalta ja lähetä jokaiselle oma asennuslinkki."
+      }
+    },
+    "abort": {
+      "already_configured": "Family Locator on jo määritetty.",
+      "no_remote_access": "Family Locator vaatii, että Home Assistant on tavoitettavissa kodin ulkopuolelta, jotta mobiilidataa käyttävät puhelimet voivat lähettää sijaintinsa.\n\nHelpoin tapa: ota käyttöön Home Assistant Cloudin (Nabu Casa) etäkäyttö. Ilmaiset vaihtoehdot: Cloudflare Tunnel omalla verkkotunnuksella tai Tailscale. Katso asennusohje: {guide_url}\n\nLisää sitten Family Locator uudelleen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Family Locatorin asetukset",
+        "data": {
+          "retention_days": "Säilytä sijaintihistoria (päivää)",
+          "move_speed_mph": "Vaihda puhelimet live-seurantaan tämän nopeuden yläpuolella (mph; 15 mph on noin 24 km/h)"
+        }
+      }
+    }
+  },
+  "services": {
+    "watch": {
+      "name": "Seuraa livenä",
+      "description": "Vaihda henkilön puhelin hetkeksi tarkkaan live-seurantaan.",
+      "fields": {
+        "member": {
+          "name": "Jäsen",
+          "description": "Family Locator -jäsenen tunnus"
+        },
+        "minutes": {
+          "name": "Minuutit",
+          "description": "Kuinka kauan live-seuranta on päällä"
+        }
+      }
+    },
+    "test_crash_alert": {
+      "name": "Testaa kolarihälytys",
+      "description": "Lähetä \"Oletko kunnossa?\" -tarkistus jäsenen puhelimeen testiksi merkittynä nähdäksesi, miten kolarihälytys toimii.",
+      "fields": {
+        "member": {
+          "name": "Jäsen",
+          "description": "Family Locator -jäsenen tunnus"
+        }
+      }
+    }
+  }
+}

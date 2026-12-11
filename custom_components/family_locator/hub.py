@@ -66,6 +66,7 @@ from .const import (
 )
 from .crypto import decrypt_payload, encrypt_payload, new_key
 from .db import PointDB
+from .i18n import from_accept_language
 from .page import render_page
 
 _LOGGER = logging.getLogger(__name__)
@@ -459,10 +460,21 @@ class FamilyLocator:
         if a.get("latitude") is None or a.get("longitude") is None:
             return
         seen = _seen(st)
-        speed = _num(a.get("speed"))  # m/s from the Home Assistant app; Google Maps has none
+        tst = int(seen or time.time())
+        lat, lon = _num(a.get("latitude")), _num(a.get("longitude"))
+        vel = None
+        m = self.members[mid]
+        if (m.get("source_kind") or self.source_kind(self.source_of(m))) == "app":
+            speed = _num(a.get("speed"))  # m/s from the Home Assistant app; Google Maps has none
+            vel = speed * 3.6 if speed is not None else None
+        else:
+            # Other trackers (Traccar, car integrations...) report speed in their own units
+            # (km/h, mph or knots), so a "speed" attribute can't be trusted. Work it out from
+            # how far they moved since the last fix instead.
+            vel = _kmh_between(self._recent.get(mid), tst, lat, lon)
         ok = await self._add_point(mid, {
-            "tst": int(seen or time.time()), "lat": a.get("latitude"), "lon": a.get("longitude"),
-            "acc": a.get("gps_accuracy"), "vel": speed * 3.6 if speed is not None else None,
+            "tst": tst, "lat": a.get("latitude"), "lon": a.get("longitude"),
+            "acc": a.get("gps_accuracy"), "vel": vel,
             "alt": a.get("altitude"), "cog": a.get("course"), "batt": a.get("battery_level"),
             "bs": 2 if a.get("battery_charging") else None, "t": "tracker",
         })
@@ -579,8 +591,9 @@ class FamilyLocator:
         token = webhook_id.removeprefix("fljoin_")
         inv = self.data["invites"].get(token)
         ua = request.headers.get("User-Agent", "")
+        lang = from_accept_language(request.headers.get("Accept-Language"))
         if not inv or inv["expires"] <= time.time() or inv.get("used") or inv["member"] not in self.members:
-            return web.Response(text=render_page(None, None, ua), content_type="text/html")
+            return web.Response(text=render_page(None, None, ua, lang=lang), content_type="text/html")
         m = self.members[inv["member"]]
         url = await self.async_public_url(m["webhook_id"])
         cfg = self.owntracks_config(m, url)
@@ -588,7 +601,7 @@ class FamilyLocator:
         # OwnTracks wants standard, padded Base64, URL-encoded (+ / = must survive the query string).
         # The page adds the encryption key from the link's #fragment before building its own link.
         link = "owntracks:///config?inline=" + quote(base64.b64encode(raw).decode(), safe="")
-        return web.Response(text=render_page(m, link, ua, cfg), content_type="text/html")
+        return web.Response(text=render_page(m, link, ua, cfg, lang), content_type="text/html")
 
     def _waypoints(self) -> list[dict[str, Any]]:
         out = []
@@ -907,6 +920,25 @@ def _num(v: Any) -> float | None:
         return None if v is None else float(v)
     except (TypeError, ValueError):
         return None
+
+
+def _kmh_between(recent: Any, tst: float, lat: float | None, lon: float | None) -> float | None:
+    """Speed in km/h from the previous stored fix, or None when it can't be told reliably."""
+    if not recent or lat is None or lon is None:
+        return None
+    q = recent[-1]
+    if q.get("lat") is None or q.get("lon") is None:
+        return None
+    dt = tst - q["tst"]
+    if dt < 10 or dt > 15 * 60:
+        return None  # too close together for GPS noise to average out, or too far apart to mean anything
+    r = math.radians
+    a = math.sin(r(lat - q["lat"]) / 2) ** 2 + math.cos(r(q["lat"])) * math.cos(r(lat)) * math.sin(r(lon - q["lon"]) / 2) ** 2
+    km = 2 * 6371.0 * math.asin(min(1.0, math.sqrt(a)))
+    if km < 0.03:
+        return 0.0
+    kmh = km / (dt / 3600)
+    return round(kmh, 1) if kmh < 300 else None
 
 
 def _int(v: Any) -> int | None:
