@@ -1,4 +1,4 @@
-// Family Locator card v2.11.0  https://github.com/hurrell87/family-locator
+// Family Locator card v2.12.1  https://github.com/hurrell87/family-locator
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
@@ -485,6 +485,23 @@
   .rule .rt{flex:1;min-width:0;font-size:14px;font-weight:600}
   .rule.off{opacity:.55}
   .place .btn.small{margin-left:6px}
+  .dd{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;margin-top:6px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+  .dd .ddt{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#7fa3c2}
+  .dd .dds{flex:1;text-align:right;font-size:13px;color:#c5d6e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dd.warn .dds{color:#ffb020}
+  .dd ha-icon,.phr ha-icon{color:#7fa3c2;transition:transform .2s;flex:0 0 auto}
+  .dd.open ha-icon,.ph.open .phr ha-icon{transform:rotate(180deg)}
+  .ddb{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .ddb .row{flex-wrap:wrap}
+  .ph{border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}
+  .phr{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px}
+  .phr .pn{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .phr .pw{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ph .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  .ph .dot.ok{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+  .ph .dot.bad{background:#ffb020;box-shadow:0 0 6px #ffb020}
+  .phx{padding:0 12px 10px 31px;display:flex;flex-direction:column;gap:8px}
+  .phx .pw{text-align:left}
   .crosshair{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;z-index:3;pointer-events:none;display:none;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.4),0 0 12px #4fd1ff}
   .crosshair::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#4fd1ff}
   .crosshair.show{display:block}
@@ -1591,6 +1608,8 @@
           return this._showForm();
         }
       }
+      if (act === 'fl-toggle') { this._phonesOpen = !this._phonesOpen; this._sig = ''; return this._update(); }
+      if (act === 'fl-row') { this._phoneOpen = this._phoneOpen === el.dataset.id ? null : el.dataset.id; this._sig = ''; return this._update(); }
       if (act === 'fl-add') { this._form = { kind: 'fladd', name: '', person: '', kid: false }; return this._showForm(); }
       if (act === 'fl-save' && f && !f.saving) {
         if (!String(f.name || '').trim()) { f.err = 'Type their name.'; return this._showForm(); }
@@ -1889,17 +1908,33 @@
 
     _phonesHtml() {
       const lbl = { live: 'Live', online: 'Online', stationary: 'Online', no_signal: 'No signal', phone_dead: 'Phone off', location_off: 'Location off', waiting_for_phone: 'Not connected yet' };
-      const rows = (this._fl || []).map((m) => {
+      const ok = (m) => ['live', 'online', 'stationary'].includes(m.status);
+      const list = this._fl || [];
+      const open = !!this._phonesOpen;
+      // Collapsed: one line with a summary. Tap to open the list.
+      const good = list.filter(ok).length, bad = list.length - good;
+      const sum = list.length ? `${list.length} phone${list.length === 1 ? '' : 's'}` + (bad ? ` · ${bad} need${bad === 1 ? 's' : ''} attention` : ' · all connected') : 'None yet';
+      let html = `<button class="dd ${open ? 'open' : ''} ${bad ? 'warn' : ''}" data-act="fl-toggle"><span class="ddt">Phones</span><span class="dds">${esc(sum)}</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>`;
+      if (!open) return html;
+      const rows = list.map((m) => {
         const plat = m.platform === 'ios' ? 'iPhone' : m.platform === 'android' ? 'Android' : '';
         const seen = m.last ? ago(m.last.tst * 1000) : '';
-        const st = (lbl[m.status] || m.status) + (m.invite_pending && !m.connected ? ' · link sent' : '') + (m.encrypted ? ' · 🔒 encrypted' : '');
+        const st = (lbl[m.status] || m.status) + (m.invite_pending && !m.connected ? ' · link sent' : '');
         const again = this._confirm === 'fll:' + m.id;
-        return `<div class="place"><ha-icon icon="${m.platform === 'ios' ? 'mdi:apple' : 'mdi:cellphone'}"></ha-icon><div class="pn">${esc(m.name)}</div><div class="pw">${esc([st, plat, seen].filter(Boolean).join(' · '))}</div>
-          <button class="btn small ghost" data-act="fl-link" data-id="${esc(m.id)}">${again ? 'Tap again' : m.connected ? 'New phone' : 'Send link'}</button>
-          <button class="btn small ghost danger" data-act="fl-del" data-id="${esc(m.id)}">${this._confirm === 'fl:' + m.id ? 'Tap again' : 'Remove'}</button></div>`;
+        const del = this._confirm === 'fl:' + m.id;
+        // A row opens by itself while one of its buttons is waiting for "Tap again".
+        const ro = this._phoneOpen === m.id || again || del;
+        return `<div class="ph ${ro ? 'open' : ''}">
+          <button class="phr" data-act="fl-row" data-id="${esc(m.id)}"><span class="dot ${ok(m) ? 'ok' : 'bad'}"></span><span class="pn">${esc(m.name)}</span><span class="pw">${esc([st, seen].filter(Boolean).join(' · '))}</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+          ${ro ? `<div class="phx"><div class="pw">${esc([plat, m.encrypted ? '🔒 encrypted' : 'not encrypted'].filter(Boolean).join(' · '))}</div><div class="row">
+            <button class="btn small ghost" data-act="fl-link" data-id="${esc(m.id)}">${again ? 'Tap again' : m.connected ? 'New phone' : 'Send link'}</button>
+            <button class="btn small ghost danger" data-act="fl-del" data-id="${esc(m.id)}">${del ? 'Tap again' : 'Remove'}</button></div></div>` : ''}
+        </div>`;
       }).join('');
-      return `<div class="sech"><div class="sec">Phones</div><button class="btn small ghost" data-act="fl-add">+ Add person</button></div>${rows || '<div class="empty">No phones yet. Tap “Add person” to send someone a setup link.</div>'}<div class="hint">Each person gets a one-time setup link for the free OwnTracks app (iPhone or Android). Links expire after 24 hours. “New phone” makes a fresh link and disconnects their old phone.</div>`
-        + '<div class="row"><button class="btn small ghost" data-act="acc-others"><ha-icon icon="mdi:account-lock-outline"></ha-icon>Permissions for wall displays and other logins</button></div>';
+      html += `<div class="ddb">${rows || '<div class="empty">No phones yet. Tap “Add person” to send someone a setup link.</div>'}
+        <div class="row"><button class="btn small ghost" data-act="fl-add">+ Add person</button><button class="btn small ghost" data-act="acc-others"><ha-icon icon="mdi:account-lock-outline"></ha-icon>Permissions</button></div>
+        <div class="hint">Tap a phone for New phone or Remove. Each person gets a one-time setup link for the free OwnTracks app (iPhone or Android). Links expire after 24 hours. “New phone” makes a fresh link and disconnects their old phone. Permissions covers wall displays and other logins.</div></div>`;
+      return html;
     }
 
     _hiddenHtml() {
