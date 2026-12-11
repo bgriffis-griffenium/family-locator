@@ -1,4 +1,4 @@
-// Family Locator card v2.14.2  https://github.com/hurrell87/family-locator
+// Family Locator card v2.15.0  https://github.com/hurrell87/family-locator
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
@@ -11,9 +11,9 @@
   const STACK_BELOW = 700; // px of card width: narrower than this, the map goes on top and the lists underneath
   // Where a person's location comes from. Choosing a source per person is an idea from
   // Family Map by woody4165 (github.com/VicB3C/family-map), a project derived from Family Locator.
-  const SRC_EN = { owntracks: 'OwnTracks', google: 'Google Maps', app: 'Home Assistant app', other: 'Other tracker' };
+  const SRC_EN = { owntracks: 'OwnTracks', findmy: 'iPhone Find My', google: 'Google Maps', app: 'Home Assistant app', other: 'Other tracker' };
   const SRC = new Proxy(SRC_EN, { get: (o, k) => (o[k] == null ? undefined : tr(o[k])) });
-  const SRC_ICON = { owntracks: 'mdi:lock', google: 'mdi:google-maps', app: 'mdi:home-assistant', other: 'mdi:crosshairs-gps' };
+  const SRC_ICON = { owntracks: 'mdi:lock', findmy: 'mdi:apple', google: 'mdi:google-maps', app: 'mdi:home-assistant', other: 'mdi:crosshairs-gps' };
   const GMAPS_GUIDE = 'https://github.com/hurrell87/family-locator/blob/main/docs/google-maps.md';
 
   // Translations: the English text is the key; other languages are loaded from i18n/<code>.json.
@@ -614,6 +614,7 @@
   .ph .dot.bad{background:#ffb020;box-shadow:0 0 6px #ffb020}
   .phx{padding:0 12px 10px 31px;display:flex;flex-direction:column;gap:8px}
   .phx .pw{text-align:left}
+  .phx .pw.warnx{color:#ffb020}
   .srcopt.cur{border:1px solid rgba(61,220,132,.5);border-radius:14px}
   .srcopt.off{opacity:.55;cursor:default}
   .srcopt{background:rgba(255,255,255,.04);border-radius:14px}
@@ -1782,7 +1783,7 @@
       if (!this._form) { this._drawPreview(); this._sig = ''; this._update(); return; }
       const k = this._form.kind;
       side.innerHTML = k === 'alert' ? this._alertFormHtml() : k === 'fladd' ? this._flAddFormHtml() : k === 'fllink' ? this._flLinkHtml()
-        : k === 'access' ? this._accessFormHtml() : k === 'acclist' ? this._accListHtml() : k === 'source' ? this._sourceFormHtml() : k === 'srcwarn' ? this._srcWarnHtml() : this._placeFormHtml();
+        : k === 'access' ? this._accessFormHtml() : k === 'acclist' ? this._accListHtml() : k === 'source' ? this._sourceFormHtml() : k === 'srcwarn' ? this._srcWarnHtml() : k === 'fmlink' ? this._fmLinkHtml() : this._placeFormHtml();
       this._drawPreview();
     }
 
@@ -1881,6 +1882,36 @@
         }
       }
       if (act === 'noop') return;
+      if (act === 'fm-link') {
+        const m = (this._fl || []).find((x) => x.id === el.dataset.id);
+        if (!m) return;
+        try {
+          const r = await h.callWS({ type: 'family_locator/findmy_link', member: m.id, mode: el.dataset.mode || 'backup' });
+          this._flAt = 0;
+          this._form = { kind: 'fmlink', name: m.name, url: r.url, expires: r.expires };
+        } catch (e) { this._flash = tr("Couldn't create the link: {err}", { err: ((e && e.message) || e) }); }
+        return this._showForm();
+      }
+      if (act === 'fm-stop') {
+        const m = (this._fl || []).find((x) => x.id === el.dataset.id);
+        if (!m) return;
+        const key = 'fms:' + m.id;
+        if (this._confirm !== key) {
+          this._confirm = key;
+          clearTimeout(this._confirmT);
+          this._confirmT = setTimeout(() => { this._confirm = null; this._sig = ''; this._update(); }, 4000);
+          this._sig = '';
+          return this._update();
+        }
+        this._confirm = null;
+        try {
+          await h.callWS({ type: 'family_locator/findmy_stop', member: m.id });
+          this._flash = tr('Find My stopped for {name}. Their Apple sign-in was deleted.', { name: m.name.split(' ')[0] });
+        } catch (e) { this._flash = tr("That didn't work: {err}", { err: ((e && e.message) || e) }); }
+        this._flAt = 0;
+        this._sig = '';
+        return this._update();
+      }
       if (act === 'src-open') {
         const m = (this._fl || []).find((x) => x.id === el.dataset.id);
         if (!m) return;
@@ -1896,7 +1927,7 @@
         const c = (f.list || []).find((x) => x.id === el.dataset.id);
         if (!c) return;
         if (c.kind !== 'owntracks') {
-          this._form = { kind: 'srcwarn', mode: 'set', mid: f.mid, name: f.name, src: c.id, kind2: c.kind, back: f };
+          this._form = { kind: 'srcwarn', mode: 'set', mid: f.mid, name: f.name, src: c.id, kind2: c.kind, ready: !!c.ready, back: f };
           return this._showForm();
         }
         try {
@@ -1912,7 +1943,19 @@
         f.err = null;
         this._showForm();
         try {
-          if (f.mode === 'add') {
+          if (f.mode === 'add' && f.src === 'findmy') {
+            const r = await h.callWS({ type: 'family_locator/add', name: f.name, kid: f.kid2, person: f.person, source: 'findmy' });
+            if (f.person) await this._flLinkPerson(f.person, this._flTrkOf(r.member.id), true);
+            this._flAt = 0;
+            this._form = { kind: 'fmlink', name: r.member.name, url: r.invite.url, expires: r.invite.expires };
+            return this._showForm();
+          } else if (f.mode === 'set' && f.src === 'findmy' && !f.ready) {
+            // Find My isn't set up for them yet: they sign in on a link, and it switches once they're done.
+            const r = await h.callWS({ type: 'family_locator/findmy_link', member: f.mid, mode: 'only' });
+            this._flAt = 0;
+            this._form = { kind: 'fmlink', name: f.name, url: r.url, expires: r.expires };
+            return this._showForm();
+          } else if (f.mode === 'add') {
             const r = await h.callWS({ type: 'family_locator/add', name: f.name, kid: f.kid2, person: f.person, source: f.src });
             await this._flLinkPerson(f.person, this._flTrkOf(r.member.id), true);
             this._flash = tr('{name} is on the map, located by {source}.', { name: f.name.split(' ')[0], source: SRC[f.kind2] || SRC.other });
@@ -1930,15 +1973,16 @@
       if (act === 'fl-add') { this._form = { kind: 'fladd', name: '', person: '', kid: false }; return this._showForm(); }
       if (act === 'fl-save' && f && !f.saving) {
         if (!String(f.name || '').trim()) { f.err = tr('Type their name.'); return this._showForm(); }
-        if (f.person && f.src && f.src !== 'owntracks') {
-          this._form = { kind: 'srcwarn', mode: 'add', name: f.name.trim(), kid2: !!f.kid, person: f.person, src: f.src, kind2: this._trackerKind(f.src), back: f };
+        if (f.src && f.src !== 'owntracks' && (f.person || f.src === 'findmy')) {
+          this._form = { kind: 'srcwarn', mode: 'add', name: f.name.trim(), kid2: !!f.kid, person: f.person || null, src: f.src,
+            kind2: f.src === 'findmy' ? 'findmy' : this._trackerKind(f.src), back: f };
           return this._showForm();
         }
         f.saving = true;
         f.err = null;
         this._showForm();
         try {
-          const r = await h.callWS({ type: 'family_locator/add', name: f.name.trim(), kid: !!f.kid, person: f.person || null });
+          const r = await h.callWS({ type: 'family_locator/add', name: f.name.trim(), kid: !!f.kid, person: f.person || null, findmy_backup: !!f.fmbackup });
           if (f.person) await this._flLinkPerson(f.person, this._flTrkOf(r.member.id), true);
           this._flAt = 0;
           this._form = { kind: 'fllink', name: r.member.name, url: r.invite.url, expires: r.invite.expires };
@@ -2240,16 +2284,21 @@
         const plat = m.platform === 'ios' ? 'iPhone' : m.platform === 'android' ? 'Android' : '';
         const seen = m.last ? ago(m.last.tst * 1000) : '';
         const kind = m.source_kind || 'owntracks', ot = kind === 'owntracks';
-        const st = (m.status === 'waiting_for_phone' && !ot ? tr('Waiting for tracker') : (lbl[m.status] || m.status)) + (ot && m.invite_pending && !m.connected ? ' · ' + tr('link sent') : '');
+        const fmi = m.findmy || null;
+        const st = (m.status === 'waiting_for_phone' && !ot ? tr(kind === 'findmy' ? 'Waiting for Find My' : 'Waiting for tracker') : (lbl[m.status] || m.status))
+          + (ot && m.invite_pending && !m.connected ? ' · ' + tr('link sent') : '')
+          + (fmi && fmi.backup_active ? ' · ' + tr('via Find My') : '')
+          + (fmi && fmi.state === 'reauth' ? ' · ' + tr('Find My sign-in expired') : '');
         const again = this._confirm === 'fll:' + m.id;
         const del = this._confirm === 'fl:' + m.id;
         // A row opens by itself while one of its buttons is waiting for "Tap again".
         const ro = this._phoneOpen === m.id || again || del;
         return `<div class="ph ${ro ? 'open' : ''}">
           <button class="phr" data-act="fl-row" data-id="${esc(m.id)}"><span class="dot ${ok(m) ? 'ok' : 'bad'}"></span><span class="pn">${esc(m.name)}</span><span class="pw">${esc([st, seen].filter(Boolean).join(' · '))}</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-          ${ro ? `<div class="phx"><div class="pw"><ha-icon icon="${SRC_ICON[kind] || SRC_ICON.other}" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc([SRC[kind] || SRC.other, ot ? plat : '', ot ? (m.encrypted ? '🔒 ' + tr('encrypted') : tr('not encrypted yet')) : tr('not encrypted')].filter(Boolean).join(' · '))}</div><div class="row">
+          ${ro ? `<div class="phx">${this._fmLine(m)}<div class="pw"><ha-icon icon="${SRC_ICON[kind] || SRC_ICON.other}" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc([SRC[kind] || SRC.other, ot ? plat : '', ot ? (m.encrypted ? '🔒 ' + tr('encrypted') : tr('not encrypted yet')) : tr('not encrypted')].filter(Boolean).join(' · '))}</div><div class="row">
             ${ot ? `<button class="btn small ghost" data-act="fl-link" data-id="${esc(m.id)}">${again ? tr('Tap again') : m.connected ? tr('New phone') : tr('Send link')}</button>` : ''}
-            ${m.person ? `<button class="btn small ghost" data-act="src-open" data-id="${esc(m.id)}">${tr('Change source')}</button>` : ''}
+            <button class="btn small ghost" data-act="src-open" data-id="${esc(m.id)}">${tr('Change source')}</button>
+            ${this._fmButtons(m)}
             <button class="btn small ghost danger" data-act="fl-del" data-id="${esc(m.id)}">${del ? tr('Tap again') : tr('Remove')}</button></div></div>` : ''}
         </div>`;
       }).join('');
@@ -2384,13 +2433,53 @@
     }
 
     _srcPickerHtml(f) {
-      if (!f.person) return '';
-      const trk = this._personTrackers(f.person);
+      const trk = f.person ? this._personTrackers(f.person) : [];
       const first = esc(String(f.name || '').trim().split(' ')[0] || tr('them'));
-      const opts = [['owntracks', tr('OwnTracks app with a setup link (most private and accurate)')], ...trk.map((t) => [t.id, `${SRC[t.kind]}: ${t.name}`])];
+      const src = f.src || 'owntracks';
+      const opts = [['owntracks', tr('OwnTracks app with a setup link (most private and accurate)')],
+        ['findmy', tr('iPhone Find My: they sign in to Apple on their link (nothing to install)')],
+        ...trk.map((t) => [t.id, `${SRC[t.kind]}: ${t.name}`])];
       return `<label class="f">${tr('How to find {name}', { name: first })}</label>
-        <select class="in" name="src">${opts.map(([v, l]) => `<option value="${esc(v)}" ${(f.src || 'owntracks') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-        <div class="hint">${trk.some((t) => t.kind === 'google') ? '' : `${tr('No Google Maps tracker on this profile yet.')} <a href="${GMAPS_GUIDE}" target="_blank" rel="noopener">${tr('How to add one')}</a>.`}</div>`;
+        <select class="in" name="src">${opts.map(([v, l]) => `<option value="${esc(v)}" ${src === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        ${src === 'owntracks' ? `<label class="chk"><input type="checkbox" name="fmbackup" ${f.fmbackup ? 'checked' : ''}>${tr('Also use Find My as a backup (iPhone)')}</label>
+        <div class="hint">${tr("If OwnTracks gets closed, Find My keeps them on the map and they're reminded to open OwnTracks. They sign in to Apple themselves on their setup link; you never see their password.")}</div>` : ''}
+        ${f.person && src !== 'findmy' && !trk.some((t) => t.kind === 'google') ? `<div class="hint">${tr('No Google Maps tracker on this profile yet.')} <a href="${GMAPS_GUIDE}" target="_blank" rel="noopener">${tr('How to add one')}</a>.</div>` : ''}`;
+    }
+
+    // Find My state on a person's phone row.
+    _fmLine(m) {
+      const f = m.findmy;
+      if (!f) return '';
+      if (!f.set) return `<div class="pw"><ha-icon icon="mdi:apple" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${tr('Find My: link sent, waiting for them to sign in')}</div>`;
+      const role = f.only ? tr('Find My') : tr('Find My backup');
+      const state = f.state === 'reauth' ? tr('Apple sign-in expired') : f.backup_active
+        ? tr('in use since {time}', { time: f.ot_quiet_since ? new Date(f.ot_quiet_since * 1000).toLocaleTimeString(LOC(), { hour: 'numeric', minute: '2-digit' }) : '' })
+        : f.only ? tr('ready') : tr('ready, OwnTracks is working');
+      return `<div class="pw ${f.state === 'reauth' ? 'warnx' : ''}"><ha-icon icon="mdi:apple" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc(role)}: ${esc(f.device || 'iPhone')} · ${esc(state)}</div>`;
+    }
+
+    _fmButtons(m) {
+      const f = m.findmy;
+      const stop = this._confirm === 'fms:' + m.id;
+      if (!f || !f.set) {
+        if ((m.source_kind || 'owntracks') !== 'owntracks') return '';
+        return `<button class="btn small ghost" data-act="fm-link" data-mode="backup" data-id="${esc(m.id)}">${f && f.link_pending ? tr('New Find My link') : tr('Add Find My backup')}</button>`;
+      }
+      return `${f.state === 'reauth' ? `<button class="btn small" data-act="fm-link" data-mode="${f.only ? 'only' : 'backup'}" data-id="${esc(m.id)}">${tr('Reconnect Find My')}</button>` : ''}
+        <button class="btn small ghost danger" data-act="fm-stop" data-id="${esc(m.id)}">${stop ? tr('Tap again') : tr('Stop Find My')}</button>`;
+    }
+
+    _fmLinkHtml() {
+      const f = this._form, first = f.name.split(' ')[0];
+      const exp = new Date(f.expires * 1000).toLocaleString(LOC(), { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+      return `<div class="form">
+        <div class="fh"><ha-icon icon="mdi:apple"></ha-icon> ${tr('Find My link for {name}', { name: esc(f.name) })}</div>
+        <div class="sub">${tr("Send this to {name}'s iPhone. They open it and sign in to their own Apple Account; you never see their password. It works once and expires {when}.", { name: esc(first), when: esc(exp) })}</div>
+        <input class="in" readonly value="${esc(f.url)}">
+        ${f.copied ? `<div class="sub">${tr('Copied.')}</div>` : ''}
+        <div class="row">${navigator.share ? `<button class="btn" data-act="fl-share">${tr('Share…')}</button>` : ''}<button class="btn ghost" data-act="fl-copy">${tr('Copy link')}</button></div>
+        <div class="row"><button class="btn ghost" data-act="cancel">${tr('Done')}</button></div>
+      </div>`;
     }
 
     _sourceFormHtml() {
@@ -2400,8 +2489,8 @@
       else if (f.list) {
         rows = f.list.map((c) => {
           const cur = c.id === f.current;
-          const note = cur ? tr('In use now') : c.in_use_by ? tr('Already locates someone else') : !c.ready ? (c.kind === 'owntracks' ? tr('Needs a setup link') : tr('No location yet')) : c.last ? tr('Last report {ago}', { ago: ago(c.last * 1000) }) : '';
-          const off = !cur && (c.in_use_by || (!c.ready && c.kind !== 'owntracks'));
+          const note = cur ? tr('In use now') : c.in_use_by ? tr('Already locates someone else') : !c.ready ? (c.kind === 'owntracks' || c.kind === 'findmy' ? tr('Needs a setup link') : tr('No location yet')) : c.last ? tr('Last report {ago}', { ago: ago(c.last * 1000) }) : '';
+          const off = !cur && (c.in_use_by || (!c.ready && c.kind !== 'owntracks' && c.kind !== 'findmy'));
           return `<button class="phr srcopt ${cur ? 'cur' : ''} ${off ? 'off' : ''}" data-act="${off || cur ? 'noop' : 'src-pick'}" data-id="${esc(c.id)}">
             <ha-icon icon="${SRC_ICON[c.kind] || SRC_ICON.other}"></ha-icon><span class="pn">${esc(c.kind === 'owntracks' ? 'OwnTracks' : SRC[c.kind] || SRC.other)}<br><span class="dim" style="font-weight:400;font-size:12px">${esc(c.kind === 'owntracks' ? (c.encrypted ? tr('Encrypted · crash check') : '') : c.name)}</span></span>
             <span class="pw">${esc(note)}</span>${cur ? '<ha-icon icon="mdi:check"></ha-icon>' : ''}</button>`;
@@ -2421,7 +2510,12 @@
       const f = this._form, first = esc(String(f.name).split(' ')[0]), kind = f.kind2;
       const item = (icon, color, b, x) => `<div class="wi"><ha-icon icon="${icon}" style="color:${color}"></ha-icon><span><b>${tr(b)}</b> ${tr(x, { name: first })}</span></div>`;
       const red = '#ff6b6b', amber = '#ffb020';
-      const items = kind === 'google' ? [
+      const items = kind === 'findmy' ? [
+        item('mdi:lock-open-variant-outline', amber, 'Not end-to-end encrypted.', "{name}'s location comes from Apple's Find My. They sign in to their own Apple Account on their link, and your Home Assistant keeps Apple's session (never their password)."),
+        item('mdi:map-marker-off-outline', amber, 'Less exact.', 'Find My is checked about once a minute while they move and every few minutes otherwise, so trips are rougher and following live is slower.'),
+        item('mdi:car-emergency', amber, 'No crash check.', 'Find My doesn\'t report often enough for it to work.'),
+        item('mdi:connection', amber, 'Apple can end the session.', '{name} then signs in again from a new link; you get a reminder.'),
+      ] : kind === 'google' ? [
         item('mdi:lock-open-variant-outline', red, 'Not encrypted.', "Google sees {name}'s location before your Home Assistant does."),
         item('mdi:map-marker-off-outline', amber, 'Less accurate.', 'No speed, rougher trips, and arrive/leave alerts can go off by mistake.'),
         item('mdi:car-emergency', amber, 'No crash check.', 'Google doesn\'t report often enough for it to work.'),
