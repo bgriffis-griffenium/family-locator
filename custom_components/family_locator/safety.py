@@ -36,6 +36,7 @@ MAX_ACC_M = 40        # ignore poor GPS fixes
 
 ACTION_OK = "FAMILY_LOCATOR_OK_"
 ACTION_HELP = "FAMILY_LOCATOR_HELP_"
+ACTION_ACK = "FAMILY_LOCATOR_ACK_"
 EVENT = "family_locator_crash"
 
 
@@ -169,6 +170,27 @@ class CrashWatch:
         if svc:
             self._notify(svc, "", "clear_notification", {"tag": f"fl_crash_{mid}"})
 
+    def _clear_alert(self, mid: str) -> None:
+        """Clear the sticky crash alert from every phone and dismiss the HA persistent notification."""
+        for om in self.fl.members.values():
+            svc = self.fl._companion(om)[0]
+            if svc:
+                self._notify(svc, "", "clear_notification", {"tag": f"fl_crash_alert_{mid}"})
+        self.hass.async_create_task(
+            self.hass.services.async_call(
+                "persistent_notification", "dismiss", {"notification_id": f"fl_crash_{mid}"}, blocking=False
+            )
+        )
+
+    def _member_for_user(self, user_id: str | None) -> tuple[str | None, str]:
+        if user_id:
+            for oid, om in self.fl.members.items():
+                person = om.get("person")
+                st = self.hass.states.get(person) if person else None
+                if st and st.attributes.get("user_id") == user_id:
+                    return oid, om["name"].split(" ")[0]
+        return None, "Someone"
+
     def _alert(self, mid: str, case: dict[str, Any], why: str) -> None:
         m = self.fl.members[mid]
         first = m["name"].split(" ")[0]
@@ -181,7 +203,10 @@ class CrashWatch:
         data = self._loud(f"fl_crash_alert_{mid}")
         data.update({
             "clickAction": "/mobile-dashboard/home", "url": "/mobile-dashboard/home",
-            "actions": [{"action": "URI", "title": "Open in Maps", "uri": maps}],
+            "actions": [
+                {"action": "URI", "title": "Open in Maps", "uri": maps},
+                {"action": ACTION_ACK + mid, "title": "Got it"},
+            ],
         })
         sent = 0
         for oid, om in self.fl.members.items():
@@ -208,9 +233,38 @@ class CrashWatch:
         })
         _LOGGER.warning("Crash alert for %s sent to %s phone(s): %s", mid, sent, why)
 
+    def _on_ack(self, mid: str, event: Event) -> None:
+        """Clear the alert everywhere and tell the rest of the family who has it (first tap wins)."""
+        self._clear_alert(mid)
+        case = self.cases.get(mid)
+        if not case or case.get("acked_by"):
+            return
+        acker_id, acker_name = self._member_for_user(event.context.user_id)
+        case["acked_by"] = acker_id or acker_name
+        case["closed"] = time.time()
+        m = self.fl.members.get(mid)
+        first = m["name"].split(" ")[0] if m else mid
+        tag = {"tag": f"fl_crash_ack_{mid}"}
+        if case["test"]:
+            svc = self.fl._companion(m or {})[0]
+            if svc:
+                self._notify(svc, "TEST: Crash alert acknowledged", f"{acker_name} got the test alert.", tag)
+        else:
+            msg = f"{acker_name} got the crash alert for {first} and is on it."
+            for oid, om in self.fl.members.items():
+                if oid == acker_id or (oid != mid and om.get("kid")):
+                    continue
+                svc = self.fl._companion(om)[0]
+                if svc:
+                    self._notify(svc, f"Crash alert: {first}", msg, tag)
+        _LOGGER.info("Crash alert for %s acknowledged by %s", mid, acker_name)
+
     @callback
     def _on_action(self, event: Event) -> None:
         action = event.data.get("action") or ""
+        if action.startswith(ACTION_ACK):
+            self._on_ack(action[len(ACTION_ACK):], event)
+            return
         for prefix in (ACTION_OK, ACTION_HELP):
             if action.startswith(prefix):
                 mid = action[len(prefix):]
