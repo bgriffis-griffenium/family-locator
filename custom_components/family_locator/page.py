@@ -72,9 +72,16 @@ def render_page(member: dict[str, Any] | None, link: str | None, user_agent: str
 </div>
 
 <div class="step"><h2><span class="num">2</span>Connect</h2>
-<div class="{'hide' if ios else ''}"><b>Android first:</b> in OwnTracks open &#9776; &rarr; Preferences &rarr; Remote Control and turn on
-<b>Allow external configuration</b> (tap Enable). You can turn it back off after step 2.</div>
-<div>Tap the button. OwnTracks opens and sets itself up. If it asks to import a configuration, tap <b>Import</b> / <b>OK</b>.</div>
+<div class="tabs"><button id="tca" class="{'' if ios else 'on'}" onclick="sc('a')">Android</button>
+<button id="tci" class="{'on' if ios else ''}" onclick="sc('i')">iPhone</button></div>
+<div id="ca" class="{'hide' if ios else ''}"><b>First:</b> in OwnTracks open &#9776; &rarr; Preferences &rarr; Remote Control and turn on
+<b>Allow external configuration</b> (tap Enable). You can turn it back off once your phone is connected.</div>
+<div id="ci" class="{'' if ios else 'hide'}"><b>First:</b> in OwnTracks tap the <b>&#9432;</b> button on the map, then <b>Settings</b> &rarr; <b>Remote Control</b>
+and turn on <b>Allow external configuration</b> (tap <b>Continue</b>). Without this, OwnTracks says
+&ldquo;URI or file configuration not allowed&rdquo;. You can turn it back off once your phone is connected.
+<div class="note">If OwnTracks says &ldquo;You need to setup your own OwnTracks server&rdquo;, just tap <b>Continue</b>.
+Your family's Home Assistant is the server, and the button below sets it up.</div></div>
+<div style="margin-top:10px">Then come back here and tap the button. OwnTracks opens and sets itself up. If it asks to import a configuration, tap <b>Import</b> / <b>OK</b>.</div>
 <a class="btn go" id="go" href="{link_attr}">Connect my phone</a>
 <div class="note" id="lock" style="display:none">&#128274; Your location will be encrypted on your phone, so only your family's Home Assistant can read it.</div>
 <div class="note">This link is just for you. It stops working once your phone connects.</div>
@@ -87,7 +94,9 @@ def render_page(member: dict[str, Any] | None, link: str | None, user_agent: str
 <div id="pi" class="{'' if ios else 'hide'}">{IOS_PERMS}</div>
 </div>
 <script>function sh(w){{for(const k of ['a','i']){{document.getElementById('p'+k).classList.toggle('hide',k!==w);
-document.getElementById('t'+k).classList.toggle('on',k===w)}}}}</script>
+document.getElementById('t'+k).classList.toggle('on',k===w)}}}}
+function sc(w){{for(const k of ['a','i']){{document.getElementById('c'+k).classList.toggle('hide',k!==w);
+document.getElementById('tc'+k).classList.toggle('on',k===w)}}}}</script>
 """
     if cfg is not None:
         # The encryption key is in this page's #fragment, which never leaves the browser.

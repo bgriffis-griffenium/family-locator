@@ -21,7 +21,9 @@
 
 1. **Open the link.** A page opens: "Hi Nana! Join Family Locator".
 2. **Install OwnTracks** with the App Store or Google Play button, open it once, then come back to the page.
-3. **Android only:** in OwnTracks open ☰ → **Preferences** → **Remote Control** and turn on **Allow external configuration**. It can be turned off again once setup is done.
+3. In OwnTracks, turn on **Allow external configuration**. It can be turned off again once setup is done.
+   - **Android:** ☰ → **Preferences** → **Remote Control** → **Allow external configuration** → **Enable**.
+   - **iPhone:** tap **ⓘ** on the map → **Settings** → **Remote Control** → **Allow external configuration** → **Continue**. Without this, iPhone shows "URI or file configuration not allowed". If OwnTracks first says "You need to setup your own OwnTracks server", tap **Continue**.
 4. Tap **Connect my phone**. OwnTracks opens and asks to import a configuration. Tap **Import** / **OK**.
    You should see "🔒 Your location will be encrypted on your phone" under the button.
 5. **Allow location:**

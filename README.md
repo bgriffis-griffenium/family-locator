@@ -109,7 +109,12 @@ type: custom:people-map-card
 title: Family Locator   # header text
 hours: 24               # how much trip history to show at first (24, 72 or 168)
 map_mode: sat           # map, sat or 3d (the app remembers the last choice)
+units: metric           # metric (km/h, km) or imperial (mph, miles); leave out to follow Home Assistant's unit system
+trackers:               # other trackers to show on the map, e.g. Traccar or a car tracker
+  - device_tracker.car
 ```
+
+**Other trackers (Traccar, a car tracker, the Home Assistant app):** anyone with a Home Assistant person shows on the map using whatever trackers are assigned to that person under **Settings → People**, so a Traccar tracker works if you add it there. To show a tracker that isn't a person, like a car, list it under `trackers:`. Family Locator's own features (live mode, encryption, crash check, "No signal" vs "Phone dead") need a phone set up with a Family Locator link.
 
 ## Add your family
 
@@ -119,6 +124,7 @@ Full walkthrough with screenshots: **[docs/adding-family.md](docs/adding-family.
 2. Tap **Share…** or **Copy link** and send it to that person privately, for example by text.
 3. On their phone they open the link, install OwnTracks, then tap **Connect my phone** → **Import**.
    - **Android:** in OwnTracks, first turn on ☰ → Preferences → Remote Control → **Allow external configuration**.
+   - **iPhone:** in OwnTracks, first tap **ⓘ** on the map → **Settings** → **Remote Control** → turn on **Allow external configuration** → **Continue**.
 4. Allow location **all the time** with **precise location** on. The setup page shows the exact taps for iPhone and Android.
 
 When it's connected, the Phones list shows **Live** or **Online · 🔒 encrypted**.

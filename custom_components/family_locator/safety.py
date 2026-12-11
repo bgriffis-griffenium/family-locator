@@ -16,6 +16,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.const import UnitOfLength
 
 if TYPE_CHECKING:
     from .hub import FamilyLocator
@@ -157,12 +158,18 @@ class CrashWatch:
         ]
         self._notify(
             svc, f"{pre}Are you OK?",
-            f"It looks like you stopped suddenly from {case['from_mph']} mph. "
+            f"It looks like you stopped suddenly from {self._speed(case['from_mph'])}. "
             f"If you don't answer in {left}, your family will be alerted.",
             data,
         )
         self._speak(mid, f"{'This is a test. ' if case['test'] else ''}Possible crash detected. Are you OK? "
                          f"Tap I'm OK on your phone, or your family will be alerted in {left}.")
+
+    def _speed(self, mph: float) -> str:
+        """A speed in km/h when Home Assistant is set to metric, else mph."""
+        if self.hass.config.units.length_unit == UnitOfLength.KILOMETERS:
+            return f"{round(mph * 1.609344)} km/h"
+        return f"{round(mph)} mph"
 
     def _clear(self, mid: str) -> None:
         svc = self.fl._companion(self.fl.members.get(mid) or {})[0]
@@ -177,7 +184,7 @@ class CrashWatch:
         pre = "TEST: " if case["test"] else ""
         when = time.strftime("%-I:%M %p", time.localtime(case["t"]))
         maps = f"https://maps.google.com/?q={case['lat']:.6f},{case['lon']:.6f}"
-        msg = f"{first} stopped suddenly from {case['from_mph']} mph at {when} and {why}. Tap to see where."
+        msg = f"{first} stopped suddenly from {self._speed(case['from_mph'])} at {when} and {why}. Tap to see where."
         data = self._loud(f"fl_crash_alert_{mid}")
         data.update({
             "clickAction": "/mobile-dashboard/home", "url": "/mobile-dashboard/home",

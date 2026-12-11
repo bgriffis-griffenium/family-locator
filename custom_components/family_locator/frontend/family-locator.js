@@ -521,6 +521,20 @@
   }`;
 
   class PeopleMapCard extends HTMLElement {
+    // km/h and km when Home Assistant is set to metric (Settings -> System -> General -> Unit system).
+    // The card option units: metric / imperial overrides that.
+    _km() {
+      const u = String((this._config && this._config.units) || '').toLowerCase();
+      if (u === 'metric' || u === 'km') return true;
+      if (u === 'imperial' || u === 'mi') return false;
+      const c = this._hass && this._hass.config;
+      return !!(c && c.unit_system && c.unit_system.length === 'km');
+    }
+    _spd(mph) { return Math.round(this._km() ? mph * 1.609344 : mph); }
+    _su() { return this._km() ? 'km/h' : 'mph'; }
+    _dist(mi, d) { return (this._km() ? mi * 1.609344 : mi).toFixed(d); }
+    _du() { return this._km() ? 'km' : 'mi'; }
+
     setConfig(c) {
       this._config = Object.assign({ hours: 24, title: 'Family Locator' }, c || {});
       this._hours = Number(this._config.hours) || 24;
@@ -727,7 +741,7 @@
       try {
         const box = this._root.querySelector('.mapbox');
         const ratio = Math.max(20, Math.round((box.clientHeight / Math.max(1, box.clientWidth)) * 100));
-        const ents = Object.keys(this._hass.states).filter((id) => id.startsWith('person.') || id.startsWith('zone.')).map((e) => ({ entity: e }));
+        const ents = Object.keys(this._hass.states).filter((id) => id.startsWith('person.') || id.startsWith('zone.') || [].concat(this._config.trackers || []).includes(id)).map((e) => ({ entity: e }));
         const el = await makeCard({ type: 'map', entities: ents, hours_to_show: this._hours, theme_mode: 'dark', aspect_ratio: ratio + '%', auto_fit: true }, this._hass);
         const host = this._root.querySelector('.map');
         host.innerHTML = '';
@@ -1139,6 +1153,10 @@
       const persons = Object.keys(h.states).filter((id) => id.startsWith('person.')).sort();
       const linked = new Set(persons.flatMap((p) => h.states[p].attributes.device_trackers || []));
       for (const id of Object.keys(h.states).sort()) if (id.startsWith('device_tracker.family_locator_') && !linked.has(id)) persons.push(id);
+      // Extra trackers from the card's trackers: option (Traccar, a car tracker, ...), shown like a person.
+      for (const id of [].concat(this._config.trackers || [])) {
+        if (typeof id === 'string' && id.startsWith('device_tracker.') && h.states[id] && !linked.has(id) && !persons.includes(id)) persons.push(id);
+      }
       this._persons = persons;
       this._flPoll();
       if (this._person && !persons.includes(this._person)) { this._person = null; this._panel = 'people'; this._trip = null; }
@@ -1373,7 +1391,9 @@
 
     _placeFormHtml() {
       const f = this._form;
-      const sizes = [[50, 'Small (about 150 ft) – a house'], [100, 'Medium (about 330 ft) – a house and yard'], [200, 'Large (about 650 ft) – a school or store'], [400, 'Extra large (about ¼ mile) – a campus']];
+      const sizes = this._km()
+        ? [[50, 'Small (about 50 m) – a house'], [100, 'Medium (about 100 m) – a house and yard'], [200, 'Large (about 200 m) – a school or store'], [400, 'Extra large (about 400 m) – a campus']]
+        : [[50, 'Small (about 150 ft) – a house'], [100, 'Medium (about 330 ft) – a house and yard'], [200, 'Large (about 650 ft) – a school or store'], [400, 'Extra large (about ¼ mile) – a campus']];
       return `<div class="form">
         <div class="fh">New place</div>
         <label class="f">Name</label>
@@ -1688,13 +1708,13 @@
         if (spd != null && (isNaN(+spd) || +spd < 0)) spd = null;
         if (has && spd != null && ageMin < 15) {
           const mph = +spd * 2.23694;
-          chips.push(`<span class="chip ${mph >= 5 ? 'moving' : ''}"><ha-icon icon="${mph >= 5 ? 'mdi:speedometer' : 'mdi:map-marker'}"></ha-icon>${mph >= 1 ? Math.round(mph) + ' mph' : 'Stopped'}</span>`);
+          chips.push(`<span class="chip ${mph >= 5 ? 'moving' : ''}"><ha-icon icon="${mph >= 5 ? 'mdi:speedometer' : 'mdi:map-marker'}"></ha-icon>${mph >= 1 ? this._spd(mph) + ' ' + this._su() : 'Stopped'}</span>`);
         }
         if (has && home && s.state !== 'home' && home.attributes.latitude != null) {
           // Distance home by road: from Family Locator when it has it, else worked out here. Never a straight line.
           const fa = tState && tState.attributes;
           const dr = fa && fa.drive_home_miles != null ? { mi: +fa.drive_home_miles, min: +fa.drive_home_minutes } : this._drive && this._drive[id];
-          if (dr && dr.mi != null) chips.push(`<span class="chip"><ha-icon icon="mdi:car"></ha-icon>${dr.mi < 10 ? dr.mi.toFixed(1) : Math.round(dr.mi)} mi · ${fmtDur(dr.min * 60000)} from home</span>`);
+          if (dr && dr.mi != null) chips.push(`<span class="chip"><ha-icon icon="mdi:car"></ha-icon>${this._dist(dr.mi, (this._km() ? dr.mi * 1.609344 : dr.mi) < 10 ? 1 : 0)} ${this._du()} · ${fmtDur(dr.min * 60000)} from home</span>`);
           else chips.push(`<span class="chip dim"><ha-icon icon="mdi:car"></ha-icon>Working out the drive home…</span>`);
         }
         const batE = this._devEnt(trk, '_battery_level');
@@ -1787,7 +1807,7 @@
       const range = { 24: 'last 24 hours', 72: 'last 3 days', 168: 'last 7 days' }[this._hours] || 'selected time';
       const first = String(a.friendly_name || pid).split(' ')[0];
       let html = `<button class="allback"><ha-icon icon="mdi:chevron-left"></ha-icon>Everyone</button>
-        <div class="tphead">${this._avatar(pid, true)}<div><div class="nm">${esc(first)}'s trips</div><div class="sub">${trips.length} trip${trips.length === 1 ? '' : 's'} · ${total.toFixed(1)} mi · ${range}</div></div></div>`
+        <div class="tphead">${this._avatar(pid, true)}<div><div class="nm">${esc(first)}'s trips</div><div class="sub">${trips.length} trip${trips.length === 1 ? '' : 's'} · ${this._dist(total, 1)} ${this._du()} · ${range}</div></div></div>`
         + (this._isAdmin() ? `<div class="row"><button class="btn small ghost" data-act="new-alert" data-for="${esc(pid)}">+ New alert for ${esc(first)}</button>${a.user_id !== this._hass.user.id ? `<button class="btn small ghost" data-act="kid-toggle" data-id="${esc(pid)}">${this._isKidPerson(pid) ? 'Kid ✓ (tap to undo)' : 'Mark as kid'}</button>` : ''}</div>` : '');
       if (!rec || (!rec.ok && !rec.err)) return html + '<div class="empty">Loading trips…</div>';
       if (!rec.ok && rec.err) return html + `<div class="empty">Couldn't load the location history: ${esc(rec.err)}</div>`;
@@ -1801,7 +1821,7 @@
         html += `<button class="trip ${t.live ? 'live' : ''} ${this._trip === t.t0 || (this._follow && t.live) ? 'sel' : ''}" data-trip="${t.t0}">
           <div class="tt"><span>${fmtTime(t.t0)} – ${t.live ? 'now' : fmtTime(t.t1)}</span>${t.live ? '<span class="lv">● Live</span>' : ''}</div>
           <div class="route"><span>${esc(from)}</span><ha-icon icon="mdi:arrow-right"></ha-icon><span>${esc(to)}</span></div>
-          <div class="chips">${t.live ? '<span class="chip follow-go"><ha-icon icon="mdi:crosshairs-gps"></ha-icon>Tap to follow live</span>' : ''}<span class="chip"><ha-icon icon="mdi:map-marker-distance"></ha-icon>${t.dist.toFixed(1)} mi</span><span class="chip"><ha-icon icon="mdi:timer-outline"></ha-icon>${fmtDur(t.t1 - t.t0)}</span>${t.maxMph >= 5 ? `<span class="chip"><ha-icon icon="mdi:speedometer"></ha-icon>top ${Math.round(t.maxMph)} mph</span>` : ''}${t.pts.some((p) => p.bf) ? '<span class="chip dim"><ha-icon icon="mdi:signal-off"></ha-icon>Filled in after no signal</span>' : ''}</div>
+          <div class="chips">${t.live ? '<span class="chip follow-go"><ha-icon icon="mdi:crosshairs-gps"></ha-icon>Tap to follow live</span>' : ''}<span class="chip"><ha-icon icon="mdi:map-marker-distance"></ha-icon>${this._dist(t.dist, 1)} ${this._du()}</span><span class="chip"><ha-icon icon="mdi:timer-outline"></ha-icon>${fmtDur(t.t1 - t.t0)}</span>${t.maxMph >= 5 ? `<span class="chip"><ha-icon icon="mdi:speedometer"></ha-icon>top ${this._spd(t.maxMph)} ${this._su()}</span>` : ''}${t.pts.some((p) => p.bf) ? '<span class="chip dim"><ha-icon icon="mdi:signal-off"></ha-icon>Filled in after no signal</span>' : ''}</div>
         </button>`;
       }
       return html;
@@ -1846,7 +1866,7 @@
       else if (lbl) where = `<b>${esc(lbl.addr || lbl.short)}</b>`;
       else where = 'Looking up address…';
       tc.innerHTML = `${close}<div class="follow">
-          <div class="spd"><b>${moving ? Math.round(mph) : 0}</b><span>mph</span></div>
+          <div class="spd"><b>${moving ? this._spd(mph) : 0}</b><span>${this._su()}</span></div>
           <div class="fi"><div class="mode ${moving ? '' : 'stopped'}"><ha-icon icon="${icon}"></ha-icon>${esc(mode)}</div>
           <div class="where">${where}</div>
           <div class="sub">${FL_STATUS[st.attributes.status] ? esc(FL_STATUS[st.attributes.status]) + ' · last seen ' : 'Updated '}${ago(seenAt(st))}</div></div>
@@ -1877,7 +1897,7 @@
       tc.innerHTML = `<button class="tclose" title="Close trip"><ha-icon icon="mdi:close"></ha-icon></button>
         <div class="route big"><span class="dot a"></span><span>${esc(from)}</span><ha-icon icon="mdi:arrow-right"></ha-icon><span class="dot b"></span><span>${esc(to)}</span></div>
         <div class="sub">${esc(dayLabel(t.t0))} · ${fmtTime(t.t0)} – ${t.live ? 'now' : fmtTime(t.t1)}</div>
-        <div class="stats"><div><b>${t.dist.toFixed(1)}</b><span>miles</span></div><div><b>${fmtDur(t.t1 - t.t0)}</b><span>time</span></div><div><b>${Math.round(t.avgMph)}</b><span>avg mph</span></div><div><b>${t.maxMph ? Math.round(t.maxMph) : '–'}</b><span>top mph</span></div></div>`;
+        <div class="stats"><div><b>${this._dist(t.dist, 1)}</b><span>${this._km() ? 'km' : 'miles'}</span></div><div><b>${fmtDur(t.t1 - t.t0)}</b><span>time</span></div><div><b>${this._spd(t.avgMph)}</b><span>avg ${this._su()}</span></div><div><b>${t.maxMph ? this._spd(t.maxMph) : '–'}</b><span>top ${this._su()}</span></div></div>`;
       tc.classList.add('show');
     }
   }
