@@ -25,7 +25,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 # The map card ships inside the integration and loads on every dashboard by itself:
 # no manual dashboard resource needed. Bump CARD_VERSION when the card changes so browsers reload it.
 CARD_URL = "/family_locator_static/family-locator.js"
-CARD_VERSION = "2.10.1"
+CARD_VERSION = "2.11.0"
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
