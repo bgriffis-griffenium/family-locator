@@ -116,3 +116,12 @@ instead of OwnTracks (see [docs/google-maps.md](docs/google-maps.md)). Their loc
 encrypted by Family Locator: with Google Maps, Google has them first, and Home Assistant keeps a Google sign-in file
 (use a Google account made just for this). Family Locator shows this warning before anyone is switched, and the
 Phones list shows each person's source. Everyone on OwnTracks is unaffected.
+
+## Find My (iPhones)
+
+People can sign in to their own Apple Account on their setup link so Family Locator can locate their iPhone through
+Find My ([docs/find-my.md](docs/find-my.md)). The Apple password is used once to sign in and never stored or logged.
+Home Assistant keeps Apple's session in `.storage/family_locator_findmy/<person>`; anyone with full access to the
+Home Assistant files could misuse it while it's valid. Each setup link allows 5 wrong passwords or codes, then stops
+working. **Stop Find My** deletes the session. Find My locations are not end-to-end encrypted by Family Locator.
+

@@ -58,6 +58,7 @@ from .const import (
     STATUS_STATIONARY,
     STATUS_WAITING,
     SILENT_SECONDS,
+    SOURCE_FINDMY,
     SOURCE_OWNTRACKS,
     ANSWER_SECONDS,
     RECHECK_SECONDS,
@@ -68,6 +69,7 @@ from .const import (
 )
 from .crypto import decrypt_payload, encrypt_payload, new_key
 from .db import PointDB
+from .findmy_service import FindMyService
 from .i18n import from_accept_language
 from .page import render_page
 
@@ -107,6 +109,7 @@ class FamilyLocator:
         self._driving_q: set[str] = set()
         self._started = time.time()  # app readings restored at startup aren't real check-ins
         self.safety = None
+        self.findmy: FindMyService | None = None
         self._src_unsub = None
         self._sources: dict[str, str] = {}  # tracker entity -> member, for people not located by OwnTracks
 
@@ -156,10 +159,14 @@ class FamilyLocator:
                 self._register_invite_hook(token)
             else:
                 self.data["invites"].pop(token)
+        self.findmy = FindMyService(self)
+        self.findmy.load()
         self._listen_sources()
         await self._save()
 
     async def async_unload(self) -> None:
+        if self.findmy:
+            self.findmy.unload()
         if self._src_unsub:
             self._src_unsub()
         if self.safety:
@@ -204,6 +211,8 @@ class FamilyLocator:
                     self._set_mode(mid, MODE_SIGNIFICANT)
         if self.safety:
             self.safety.tick(now)
+        if self.findmy:
+            self.findmy.tick(now)
         for mid, m in self.members.items():
             self._maybe_recheck(mid, m, now)
             self._maybe_drive_home(mid, now)
@@ -407,6 +416,12 @@ class FamilyLocator:
             "ready": bool(m.get("connected")), "encrypted": True,
             "last": (self.last.get(mid) or {}).get("tst") if self.is_owntracks(m) else None,
         }]
+        f = m.get("findmy")
+        out.append({
+            "id": SOURCE_FINDMY, "kind": "findmy", "name": (f or {}).get("device_name") or "iPhone",
+            "ready": bool(f) and f.get("state") == "ok", "encrypted": False, "setup": bool(f),
+            "last": (self.last.get(mid) or {}).get("tst") if self.source_of(m) == SOURCE_FINDMY else None,
+        })
         st = self.hass.states.get(m.get("person") or "")
         used = {self.source_of(o): oid for oid, o in self.members.items() if oid != mid}
         for trk in (st.attributes.get("device_trackers", []) if st else []):
@@ -437,16 +452,16 @@ class FamilyLocator:
         self._rechecked.pop(mid, None)
         self._unreachable.pop(mid, None)
         m["source"] = source
-        m["source_kind"] = "owntracks" if source == SOURCE_OWNTRACKS else self.source_kind(source)
+        m["source_kind"] = "owntracks" if source == SOURCE_OWNTRACKS else "findmy" if source == SOURCE_FINDMY else self.source_kind(source)
         await self._save()
         self._listen_sources()
-        if source != SOURCE_OWNTRACKS and (st := self.hass.states.get(source)):
+        if source.startswith("device_tracker.") and (st := self.hass.states.get(source)):
             await self._tracker_point(mid, st)  # show where it last saw them right away
         async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
 
     @callback
     def _listen_sources(self) -> None:
-        self._sources = {self.source_of(m): mid for mid, m in self.members.items() if not self.is_owntracks(m)}
+        self._sources = {self.source_of(m): mid for mid, m in self.members.items() if self.source_of(m).startswith("device_tracker.")}
         if self._src_unsub:
             self._src_unsub()
             self._src_unsub = None
@@ -525,6 +540,8 @@ class FamilyLocator:
         return m
 
     async def async_remove_member(self, mid: str, delete_history: bool = True) -> None:
+        if self.findmy and self.members.get(mid, {}).get("findmy"):
+            await self.findmy.async_stop(mid)
         m = self.members.pop(mid)
         webhook.async_unregister(self.hass, m["webhook_id"])
         await self._delete_cloudhook(m["webhook_id"])
@@ -541,7 +558,7 @@ class FamilyLocator:
         if dev := reg.async_get_device(identifiers={(DOMAIN, mid)}):
             reg.async_remove_device(dev.id)
 
-    async def async_create_invite(self, mid: str, hours: int = INVITE_HOURS) -> dict[str, Any]:
+    async def async_create_invite(self, mid: str, hours: int = INVITE_HOURS, findmy_backup: bool = False) -> dict[str, Any]:
         """New one-time setup link. Re-inviting also rotates the phone's secret."""
         m = self.members[mid]
         for token, inv in list(self.data["invites"].items()):
@@ -560,6 +577,9 @@ class FamilyLocator:
         m["enc_on"] = False
         token = secrets.token_urlsafe(18)
         inv = {"member": mid, "created": int(time.time()), "expires": int(time.time() + hours * 3600), "used": False}
+        if findmy_backup and self.findmy:
+            # Step 4 of their page: sign in to Find My themselves, as a backup for OwnTracks.
+            inv["fm"] = (await self.findmy.async_create_link(mid, "backup", hours))["token"]
         self.data["invites"][token] = inv
         self._register_invite_hook(token)
         await self._save()
@@ -607,7 +627,10 @@ class FamilyLocator:
         # OwnTracks wants standard, padded Base64, URL-encoded (+ / = must survive the query string).
         # The page adds the encryption key from the link's #fragment before building its own link.
         link = "owntracks:///config?inline=" + quote(base64.b64encode(raw).decode(), safe="")
-        return web.Response(text=render_page(m, link, ua, cfg, lang), content_type="text/html")
+        fm_url = None
+        if inv.get("fm") and self.findmy and inv["fm"] in self.findmy.links:
+            fm_url = await self.findmy.async_link_url(inv["fm"])
+        return web.Response(text=render_page(m, link, ua, cfg, lang, fm_url), content_type="text/html")
 
     def _waypoints(self) -> list[dict[str, Any]]:
         out = []
@@ -737,6 +760,8 @@ class FamilyLocator:
             return False
         if not await self.hass.async_add_executor_job(self.db.add, mid, p):
             return False
+        if self.findmy and p["trig"] not in ("findmy", "tracker"):
+            self.findmy.on_owntracks_point(mid, p)
         prev = self.last.get(mid)
         if prev is None or p["tst"] >= prev["tst"]:
             self.last[mid] = p
@@ -874,6 +899,7 @@ class FamilyLocator:
             "encrypted": bool(m.get("enc_on")) and self.is_owntracks(m),
             "source": self.source_of(m),
             "source_kind": m.get("source_kind") or "owntracks",
+            "findmy": self.findmy.info(mid) if self.findmy else None,
             **self.status(mid),
         }
         if p:

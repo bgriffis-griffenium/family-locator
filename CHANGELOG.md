@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0
+- **iPhones with Find My.** An iPhone can be located through Apple's Find My, either as a **backup for OwnTracks**
+  (recommended) or as the person's **only** source. Find My keeps working even if someone closes all their apps.
+  - **They sign in themselves.** Each person signs in to their own Apple Account on their setup link, enters Apple's
+    code and picks their iPhone. The password is used once and never saved or shown to anyone; Home Assistant keeps
+    only Apple's session. Only the person being located needs an iPhone.
+  - **Adding someone:** tick **Also use Find My as a backup (iPhone)**, or choose **iPhone Find My** under
+    "How to find them". **Already on the map:** Phones → the person → **Add Find My backup** or **Change source**.
+  - **Backup:** when OwnTracks goes quiet for 15 minutes, Find My fills in (every minute while they move, 5 minutes
+    away, 15 at home), and OwnTracks takes over again as soon as it reports.
+  - **"Open OwnTracks" reminder:** if OwnTracks is quiet but Find My shows they've gone somewhere, they get a
+    reminder through the Home Assistant app that opens OwnTracks, or the parents do. At most every 3 hours, never at
+    night.
+  - **Apple sign-in expired:** the person's row says so and the parents are told; **Reconnect Find My** sends them a
+    new link. **Stop Find My** deletes the session.
+  - Guide: [docs/find-my.md](docs/find-my.md).
+
+## 0.5.2
+- **Fixed: map squeezed beside the lists on computers.** The map card only put the map on top (with people, alerts,
+  places and phones underneath) on phone-sized windows, so in a narrow dashboard column on a big screen it squeezed
+  everything side by side. It now follows the card's own width: narrower than 700 px, the map goes on top; wider,
+  side by side, as before. New card option `layout: stacked` or `layout: side` forces one. (Thanks Mike Cole, and
+  @richsimpson in #9)
+
 ## 0.5.1
 - **"Got it" on crash alerts.** When a crash alert goes out, whoever taps **Got it** clears it from every phone,
   and the rest of the family is told who has it, so nobody else calls around. The first tap wins. (Thanks @Jster42, #12)

@@ -55,7 +55,8 @@ def _list(items: tuple[str, ...], lang: str) -> str:
 
 
 def render_page(
-    member: dict[str, Any] | None, link: str | None, user_agent: str, cfg: dict[str, Any] | None = None, lang: str = "en"
+    member: dict[str, Any] | None, link: str | None, user_agent: str, cfg: dict[str, Any] | None = None, lang: str = "en",
+    findmy_url: str | None = None,
 ) -> str:
     T = lambda text, **v: tr(text, lang, **v)
     if member is None or link is None:
@@ -96,6 +97,7 @@ def render_page(
 <div id="pa" class="{'hide' if ios else ''}">{_list(ANDROID_PERMS, lang)}</div>
 <div id="pi" class="{'' if ios else 'hide'}">{_list(IOS_PERMS, lang)}</div>
 </div>
+{_findmy_step(findmy_url, ios, T)}
 <script>function sh(w){{for(const k of ['a','i']){{document.getElementById('p'+k).classList.toggle('hide',k!==w);
 document.getElementById('t'+k).classList.toggle('on',k===w)}}}}
 function sc(w){{for(const k of ['a','i']){{document.getElementById('c'+k).classList.toggle('hide',k!==w);
@@ -115,11 +117,109 @@ document.getElementById('tc'+k).classList.toggle('on',k===w)}}}}</script>
     return _doc(T("Join Family Locator"), body, lang)
 
 
-def _doc(title: str, body: str, lang: str = "en") -> str:
+def _findmy_step(url: str | None, ios: bool, T) -> str:
+    """Optional step 4: Find My as a backup, for iPhones."""
+    if not url:
+        return ""
+    return f"""
+<div class="step"><h2><span class="num">4</span>{T("Backup for iPhone: Find My (optional)")}</h2>
+<div>{T("If OwnTracks ever gets closed, your family can still see roughly where you are through Apple's Find My. You sign in to your own Apple Account; your password is never saved or shown to anyone.")}</div>
+<a class="btn {'' if ios else 'alt'}" href="{html.escape(url, quote=True)}">{T("Set up Find My backup")}</a>
+<div class="note">{T("No iPhone, or rather not? Just skip this step.")}</div>
+</div>"""
+
+
+FM_CSS = """
+label{display:block;font-weight:600;margin:12px 0 4px}
+input[type=email],input[type=password],input[type=text]{width:100%;padding:13px;border-radius:10px;border:1px solid #2c3d50;
+background:#0f1720;color:#e8eef5;font-size:17px}
+button.btn{width:100%;border:0;cursor:pointer}
+.err{color:#ff8a8a;margin-top:10px;min-height:1em}.ok{color:#7ee2a8}
+.dev{display:flex;gap:10px;align-items:center;padding:12px;border:1px solid #2c3d50;border-radius:12px;margin:8px 0;cursor:pointer}
+.dev input{width:20px;height:20px}
+.code{letter-spacing:.4em;text-align:center;font-size:24px!important}
+"""
+
+
+def render_findmy_page(member: dict[str, Any] | None, mode: str | None, lang: str = "en") -> str:
+    """The page where someone signs in to their own Apple Account so Find My can locate their iPhone."""
+    T = lambda text, **v: tr(text, lang, **v)
+    if member is None:
+        body = f"""
+<div class="logo">📍</div><h1>{T("This link has expired")}</h1>
+<p class="sub">{T("Setup links work once and expire after a day. Ask the person who sent it for a new one.")}</p>"""
+        return _doc("Family Locator", body, lang)
+    name = html.escape(member["name"].split(" ")[0])
+    what = (T("Find My will be how your family sees you on the map. You don't need to install anything.") if mode == "only"
+            else T("Find My is a backup: when OwnTracks is running, it's used. If OwnTracks gets closed, Find My keeps you on the map and you get a reminder to open it again."))
+    body = f"""
+<div class="logo">📍</div>
+<h1>{T("Hi {name}! Connect Find My", name=name)}</h1>
+<p class="sub">{what}</p>
+
+<div class="step" id="s-signin"><h2><span class="num">1</span>{T("Sign in to your Apple Account")}</h2>
+<div>{T("Use the Apple Account on your iPhone. Your password goes straight to your family's Home Assistant to sign in once. It's never saved, and nobody else sees it.")}</div>
+<label for="aid">{T("Apple Account email")}</label><input id="aid" type="email" autocomplete="username" autocapitalize="off" spellcheck="false">
+<label for="pw">{T("Password")}</label><input id="pw" type="password" autocomplete="current-password">
+<button class="btn go" id="b-signin">{T("Sign in")}</button>
+<div class="err" id="e-signin"></div>
+</div>
+
+<div class="step hide" id="s-code"><h2><span class="num">2</span>{T("Enter Apple's code")}</h2>
+<div>{T("Apple sent a 6-digit code to your iPhone (or by text message). Tap Allow if your iPhone asks, then type the code here.")}</div>
+<label for="code">{T("Code")}</label><input id="code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+<button class="btn go" id="b-code">{T("Continue")}</button>
+<button class="btn alt" id="b-resend">{T("Send a new code")}</button>
+<div class="err" id="e-code"></div>
+</div>
+
+<div class="step hide" id="s-pick"><h2><span class="num">3</span>{T("Pick your iPhone")}</h2>
+<div>{T("Only the device you pick is located. Nothing else on your Apple Account is read.")}</div>
+<div id="devs"></div>
+<button class="btn go" id="b-pick">{T("Use this device")}</button>
+<div class="err" id="e-pick"></div>
+</div>
+
+<div class="step hide" id="s-done"><h2>✅ {T("Done")}</h2><div class="ok" id="m-done"></div>
+<div class="note">{T("To stop it at any time, ask whoever runs your family's Home Assistant, or change your Apple Account password.")}</div></div>
+
+<div class="note">&#128274; {T("Find My locations are less exact than OwnTracks and have no crash check. Your family's Home Assistant keeps Apple's sign-in session (never your password) so it can ask Find My where your iPhone is.")}</div>
+<script>
+(function(){{
+const $=id=>document.getElementById(id);
+function show(s){{for(const k of ['signin','code','pick','done'])$('s-'+k).classList.toggle('hide',k!==s);}}
+async function post(data,btn,err){{
+  btn.disabled=true;const old=btn.textContent;btn.textContent='…';$(err).textContent='';
+  try{{const r=await fetch(location.href,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(data),cache:'no-store',credentials:'omit'}});
+    const j=await r.json();handle(j,err);}}
+  catch(e){{$(err).textContent={T("Couldn't reach your family's Home Assistant. Check your connection and try again.")!r};}}
+  finally{{btn.disabled=false;btn.textContent=old;}}
+}}
+function handle(j,err){{
+  if(j.state==='code'){{show('code');$('e-code').textContent=j.msg||'';$('code').focus();}}
+  else if(j.state==='pick'){{show('pick');const d=$('devs');d.innerHTML='';
+    (j.devices||[]).forEach((v,i)=>{{const l=document.createElement('label');l.className='dev';
+      const r=document.createElement('input');r.type='radio';r.name='dev';r.value=v.id;if(i===0)r.checked=true;
+      const t=document.createElement('span');t.textContent=v.name+(v.model&&v.model!==v.name?' ('+v.model+')':'');
+      l.appendChild(r);l.appendChild(t);d.appendChild(l);}});$('e-pick').textContent=j.msg||'';}}
+  else if(j.state==='done'){{show('done');$('m-done').textContent=j.msg||'';}}
+  else if(j.state==='signin'){{show('signin');$('e-signin').textContent=j.msg||'';}}
+  else{{$(err).textContent=j.msg||'';}}
+}}
+$('b-signin').onclick=()=>{{const p=$('pw').value;$('pw').value='';post({{step:'signin',apple_id:$('aid').value,password:p}},$('b-signin'),'e-signin');}};
+$('b-code').onclick=()=>post({{step:'code',code:$('code').value}},$('b-code'),'e-code');
+$('b-resend').onclick=()=>post({{step:'resend'}},$('b-resend'),'e-code');
+$('b-pick').onclick=()=>{{const r=document.querySelector('input[name=dev]:checked');post({{step:'pick',device:r?r.value:''}},$('b-pick'),'e-pick');}};
+}})();
+</script>"""
+    return _doc(T("Connect Find My"), body, lang, FM_CSS)
+
+
+def _doc(title: str, body: str, lang: str = "en", extra_css: str = "") -> str:
     return (
         f"<!DOCTYPE html><html lang='{html.escape(lang)}'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
         "<meta name='robots' content='noindex'>"
-        f"<title>{html.escape(title)}</title><style>{CSS}</style></head>"
+        f"<title>{html.escape(title)}</title><style>{CSS}{extra_css}</style></head>"
         f"<body><div class='wrap'>{body}</div></body></html>"
     )

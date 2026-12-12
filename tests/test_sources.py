@@ -61,7 +61,7 @@ async def test_switch_to_google_maps_and_back(hass, hass_ws_client, hass_admin_u
     r = await _call(ws, type="family_locator/sources", member="nana")
     assert r["success"]
     kinds = {c["id"]: c["kind"] for c in r["result"]["sources"]}
-    assert kinds == {SOURCE_OWNTRACKS: "owntracks", GOOGLE: "google"}
+    assert kinds == {SOURCE_OWNTRACKS: "owntracks", "findmy": "findmy", GOOGLE: "google"}
     assert r["result"]["current"] == SOURCE_OWNTRACKS
 
     r = await _call(ws, type="family_locator/set_source", member="nana", source=GOOGLE)

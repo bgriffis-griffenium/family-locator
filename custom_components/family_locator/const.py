@@ -36,4 +36,5 @@ STATUS_LOCATION_OFF = "location_off"
 STATUS_WAITING = "waiting_for_phone"
 
 SOURCE_OWNTRACKS = "owntracks"  # otherwise a source is a device_tracker entity id
+SOURCE_FINDMY = "findmy"  # Apple Find My, signed in by the person themselves
 SILENT_SECONDS = 12 * 3600  # trackers we can't wake (Google Maps): this long without news -> "No signal"
