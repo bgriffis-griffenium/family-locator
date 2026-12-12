@@ -236,3 +236,16 @@ async def test_wall_display_sees_everything_by_default(hass, hass_ws_client, has
     assert row["phone"] is False and row["perms"]["history"] == "all"
     await _call(admin, type="family_locator/access/set", user_id=tablet.id, see="all", history="none", live=False)
     assert not (await _call(ws, type="family_locator/track", member="mom", start=0))["success"]
+
+
+async def test_setup_config_has_a_follow_region(hass, family):
+    """The phone config includes a +follow region with a radius, so iPhone drives report every ~35 s."""
+    fl, _kid = family
+    m = next(iter(fl.members.values()))
+    cfg = fl.owntracks_config(m, "https://example.com/hook")
+    follow = [w for w in cfg["waypoints"] if w["desc"] == "+follow"]
+    assert len(follow) == 1
+    assert follow[0]["rad"] >= 100
+    assert follow[0]["lat"] == hass.config.latitude and follow[0]["lon"] == hass.config.longitude
+    tsts = [w["tst"] for w in cfg["waypoints"]]
+    assert len(tsts) == len(set(tsts))      # OwnTracks keys waypoints by tst
