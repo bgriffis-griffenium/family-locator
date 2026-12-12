@@ -11,9 +11,11 @@ SIGNAL_MEMBER_ADDED = "family_locator_member_added"
 
 CONF_RETENTION_DAYS = "retention_days"
 CONF_MOVE_SPEED_MPH = "move_speed_mph"
+CONF_CRASH_CHECK = "crash_check"
 CONF_SPEEDING_MPH = "speeding_mph"
 DEFAULT_RETENTION_DAYS = 90
 DEFAULT_MOVE_SPEED_MPH = 15
+DEFAULT_CRASH_CHECK = True
 DEFAULT_SPEEDING_MPH = 80
 
 # Driving reports (driving.py). Fired once per speeding episode / hard brake / rapid launch.
@@ -41,4 +43,5 @@ STATUS_LOCATION_OFF = "location_off"
 STATUS_WAITING = "waiting_for_phone"
 
 SOURCE_OWNTRACKS = "owntracks"  # otherwise a source is a device_tracker entity id
+SOURCE_FINDMY = "findmy"  # Apple Find My, signed in by the person themselves
 SILENT_SECONDS = 12 * 3600  # trackers we can't wake (Google Maps): this long without news -> "No signal"

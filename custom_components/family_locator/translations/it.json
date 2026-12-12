@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Family Locator",
+        "description": "I telefoni della famiglia invieranno la loro posizione a questo Home Assistant tramite: {via}.\n\nDopo la configurazione, aggiungi le persone dalla mappa di Family Locator e invia a ciascuna il suo link di configurazione."
+      }
+    },
+    "abort": {
+      "already_configured": "Family Locator è già configurato.",
+      "no_remote_access": "Family Locator ha bisogno che il tuo Home Assistant sia raggiungibile da fuori casa, così i telefoni con dati mobili possono inviare la loro posizione.\n\nLa soluzione più semplice: attiva l'accesso remoto di Home Assistant Cloud (Nabu Casa). Alternative gratuite: un Cloudflare Tunnel con un tuo dominio, oppure Tailscale. Consulta la guida di configurazione: {guide_url}\n\nPoi aggiungi di nuovo Family Locator."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opzioni di Family Locator",
+        "data": {
+          "retention_days": "Conserva la cronologia delle posizioni per (giorni)",
+          "move_speed_mph": "Passa i telefoni al monitoraggio in tempo reale sopra questa velocità (mph; 15 mph sono circa 24 km/h)",
+          "crash_check": "Controllo incidente (chiede \"Stai bene?\" dopo un possibile incidente, poi avvisa la famiglia)"
+        }
+      }
+    }
+  },
+  "services": {
+    "watch": {
+      "name": "Segui in tempo reale",
+      "description": "Passa per un po' il telefono di una persona al monitoraggio in tempo reale ad alta precisione.",
+      "fields": {
+        "member": {
+          "name": "Membro",
+          "description": "ID del membro di Family Locator"
+        },
+        "minutes": {
+          "name": "Minuti",
+          "description": "Per quanto tempo tenere attivo il monitoraggio in tempo reale"
+        }
+      }
+    },
+    "test_crash_alert": {
+      "name": "Prova avviso incidente",
+      "description": "Invia il controllo \"Tutto bene?\" al telefono di un membro, segnato come test, per vedere come funziona un avviso di incidente.",
+      "fields": {
+        "member": {
+          "name": "Membro",
+          "description": "ID del membro di Family Locator"
+        }
+      }
+    }
+  }
+}

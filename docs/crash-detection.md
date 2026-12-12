@@ -47,6 +47,12 @@ data:
 
 The test runs the whole sequence but only on **that one phone**. Nobody else is alerted, and every message starts with "TEST".
 
+## Turning it off
+
+Crash check is on by default. To turn it off for everyone: **Settings → Devices & services → Family Locator →
+Configure** and untick **Crash check**. Family Locator then never asks "Are you OK?" or alerts anyone after a
+sudden stop. The test action above still works, so you can try it before turning it back on.
+
 ## Limits
 
 This is a helpful extra, **not an emergency service**. It needs the phone to have GPS, battery and signal, and it can't detect every kind of accident, such as a slow-speed one. In an emergency, call emergency services directly.

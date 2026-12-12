@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Family Locator",
+        "description": "Familiens telefoner sender posisjonen sin til denne Home Assistant via: {via}.\n\nEtter oppsettet legger du til personer fra Family Locator-kartet og sender hver av dem oppsettslenken sin."
+      }
+    },
+    "abort": {
+      "already_configured": "Family Locator er allerede satt opp.",
+      "no_remote_access": "Family Locator trenger at Home Assistant kan nås utenfor hjemmet, slik at telefoner på mobildata kan sende posisjonen sin.\n\nEnklest: slå på fjerntilgang i Home Assistant Cloud (Nabu Casa). Gratis alternativer: en Cloudflare Tunnel med eget domene, eller Tailscale. Se oppsettsveiledningen: {guide_url}\n\nLegg deretter til Family Locator på nytt."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Alternativer for Family Locator",
+        "data": {
+          "retention_days": "Behold posisjonshistorikk i (dager)",
+          "move_speed_mph": "Bytt telefoner til livesporing over denne hastigheten (mph; 15 mph er omtrent 24 km/t)",
+          "crash_check": "Ulykkessjekk (spør «Går det bra?» etter en mulig ulykke og varsler deretter familien)"
+        }
+      }
+    }
+  },
+  "services": {
+    "watch": {
+      "name": "Følg live",
+      "description": "Bytt en persons telefon til livesporing med høy nøyaktighet en stund.",
+      "fields": {
+        "member": {
+          "name": "Medlem",
+          "description": "ID for Family Locator-medlem"
+        },
+        "minutes": {
+          "name": "Minutter",
+          "description": "Hvor lenge livesporingen skal være på"
+        }
+      }
+    },
+    "test_crash_alert": {
+      "name": "Test kollisjonsvarsel",
+      "description": "Send «Er du OK?»-sjekken til et medlems telefon, merket som test, for å se hvordan et kollisjonsvarsel fungerer.",
+      "fields": {
+        "member": {
+          "name": "Medlem",
+          "description": "ID for Family Locator-medlem"
+        }
+      }
+    }
+  }
+}

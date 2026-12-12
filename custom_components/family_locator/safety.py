@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
 
+from .i18n import tr
+
 if TYPE_CHECKING:
     from .hub import FamilyLocator
 
@@ -36,6 +38,7 @@ MAX_ACC_M = 40        # ignore poor GPS fixes
 
 ACTION_OK = "FAMILY_LOCATOR_OK_"
 ACTION_HELP = "FAMILY_LOCATOR_HELP_"
+ACTION_ACK = "FAMILY_LOCATOR_ACK_"
 EVENT = "family_locator_crash"
 
 
@@ -148,40 +151,67 @@ class CrashWatch:
         svc = self.fl._companion(self.fl.members[mid])[0]
         if not svc:
             return
-        pre = "TEST: " if case["test"] else ""
-        left = "30 seconds" if again else "a minute"
+        pre = tr("TEST: ") if case["test"] else ""
+        left = tr("30 seconds") if again else tr("a minute")
+        test = tr("This is a test.") + " " if case["test"] else ""
         data = self._loud(f"fl_crash_{mid}")
         data["actions"] = [
-            {"action": ACTION_OK + mid, "title": "I'm OK"},
-            {"action": ACTION_HELP + mid, "title": "Need help"},
+            {"action": ACTION_OK + mid, "title": tr("I'm OK")},
+            {"action": ACTION_HELP + mid, "title": tr("Need help")},
         ]
         self._notify(
-            svc, f"{pre}Are you OK?",
-            f"It looks like you stopped suddenly from {self.fl.speed_text(case['from_mph'])}. "
-            f"If you don't answer in {left}, your family will be alerted.",
+            svc, pre + tr("Are you OK?"),
+            tr("It looks like you stopped suddenly from {speed}. If you don't answer in {left}, your family will be alerted.",
+               speed=self.fl.speed_text(case["from_mph"]), left=left),
             data,
         )
-        self._speak(mid, f"{'This is a test. ' if case['test'] else ''}Possible crash detected. Are you OK? "
-                         f"Tap I'm OK on your phone, or your family will be alerted in {left}.")
+        self._speak(mid, test + tr("Possible crash detected. Are you OK? Tap I'm OK on your phone, or your family will be alerted in {left}.", left=left))
 
     def _clear(self, mid: str) -> None:
         svc = self.fl._companion(self.fl.members.get(mid) or {})[0]
         if svc:
             self._notify(svc, "", "clear_notification", {"tag": f"fl_crash_{mid}"})
 
+    def _clear_alert(self, mid: str) -> None:
+        """Clear the sticky crash alert from every phone and dismiss the HA persistent notification."""
+        for om in self.fl.members.values():
+            svc = self.fl._companion(om)[0]
+            if svc:
+                self._notify(svc, "", "clear_notification", {"tag": f"fl_crash_alert_{mid}"})
+        self.hass.async_create_task(
+            self.hass.services.async_call(
+                "persistent_notification", "dismiss", {"notification_id": f"fl_crash_{mid}"}, blocking=False
+            )
+        )
+
+    def _member_for_user(self, user_id: str | None) -> tuple[str | None, str]:
+        if user_id:
+            for oid, om in self.fl.members.items():
+                person = om.get("person")
+                st = self.hass.states.get(person) if person else None
+                if st and st.attributes.get("user_id") == user_id:
+                    return oid, om["name"].split(" ")[0]
+        return None, tr("Someone")
+
     def _alert(self, mid: str, case: dict[str, Any], why: str) -> None:
         m = self.fl.members[mid]
         first = m["name"].split(" ")[0]
         case["stage"] = "done"
         case["closed"] = time.time()
-        pre = "TEST: " if case["test"] else ""
+        pre = tr("TEST: ") if case["test"] else ""
+        test = tr("This is a test.") + " " if case["test"] else ""
+        why_text = tr(why)  # the event and the log keep the English reason, for automations
         when = self.fl.clock(case["t"])
         maps = f"https://maps.google.com/?q={case['lat']:.6f},{case['lon']:.6f}"
-        msg = f"{first} stopped suddenly from {self.fl.speed_text(case['from_mph'])} at {when} and {why}. Tap to see where."
+        msg = tr("{name} stopped suddenly from {speed} at {time} and {why}. Tap to see where.",
+                 name=first, speed=self.fl.speed_text(case["from_mph"]), time=when, why=why_text)
         data = self._loud(f"fl_crash_alert_{mid}")
         data.update({
             "clickAction": "/mobile-dashboard/home", "url": "/mobile-dashboard/home",
-            "actions": [{"action": "URI", "title": "Open in Maps", "uri": maps}],
+            "actions": [
+                {"action": "URI", "title": tr("Open in Maps"), "uri": maps},
+                {"action": ACTION_ACK + mid, "title": tr("Got it")},
+            ],
         })
         sent = 0
         for oid, om in self.fl.members.items():
@@ -190,14 +220,14 @@ class CrashWatch:
                 continue
             svc = self.fl._companion(om)[0]
             if svc:
-                self._notify(svc, f"{pre}Possible crash: {first}", msg, data)
-                self._speak(oid, f"{'This is a test. ' if case['test'] else ''}Family Locator alert. "
-                                 f"{first} may have been in a crash and {why}. Check your phone for the location.")
+                self._notify(svc, pre + tr("Possible crash: {name}", name=first), msg, data)
+                self._speak(oid, test + tr("Family Locator alert. {name} may have been in a crash and {why}. Check your phone for the location.",
+                                           name=first, why=why_text))
                 sent += 1
         self.hass.async_create_task(
             self.hass.services.async_call(
                 "persistent_notification", "create",
-                {"title": f"{pre}Possible crash: {first}", "message": f"{msg}\n\n[Open in Maps]({maps})",
+                {"title": pre + tr("Possible crash: {name}", name=first), "message": f"{msg}\n\n[{tr('Open in Maps')}]({maps})",
                  "notification_id": f"fl_crash_{mid}"},
                 blocking=False,
             )
@@ -208,9 +238,38 @@ class CrashWatch:
         })
         _LOGGER.warning("Crash alert for %s sent to %s phone(s): %s", mid, sent, why)
 
+    def _on_ack(self, mid: str, event: Event) -> None:
+        """Clear the alert everywhere and tell the rest of the family who has it (first tap wins)."""
+        self._clear_alert(mid)
+        case = self.cases.get(mid)
+        if not case or case.get("acked_by"):
+            return
+        acker_id, acker_name = self._member_for_user(event.context.user_id)
+        case["acked_by"] = acker_id or acker_name
+        case["closed"] = time.time()
+        m = self.fl.members.get(mid)
+        first = m["name"].split(" ")[0] if m else mid
+        tag = {"tag": f"fl_crash_ack_{mid}"}
+        if case["test"]:
+            svc = self.fl._companion(m or {})[0]
+            if svc:
+                self._notify(svc, tr("TEST: Crash alert acknowledged"), tr("{name} got the test alert.", name=acker_name), tag)
+        else:
+            msg = tr("{name} got the crash alert for {person} and is on it.", name=acker_name, person=first)
+            for oid, om in self.fl.members.items():
+                if oid == acker_id or (oid != mid and om.get("kid")):
+                    continue
+                svc = self.fl._companion(om)[0]
+                if svc:
+                    self._notify(svc, tr("Crash alert: {name}", name=first), msg, tag)
+        _LOGGER.info("Crash alert for %s acknowledged by %s", mid, acker_name)
+
     @callback
     def _on_action(self, event: Event) -> None:
         action = event.data.get("action") or ""
+        if action.startswith(ACTION_ACK):
+            self._on_ack(action[len(ACTION_ACK):], event)
+            return
         for prefix in (ACTION_OK, ACTION_HELP):
             if action.startswith(prefix):
                 mid = action[len(prefix):]

@@ -16,6 +16,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.service import async_register_admin_service
 
+from . import i18n
 from .const import DOMAIN, WATCH_DEFAULT_MINUTES
 from .hub import FamilyLocator
 from .websocket_api import async_register_websocket
@@ -26,7 +27,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 # The map card ships inside the integration and loads on every dashboard by itself:
 # no manual dashboard resource needed. Bump CARD_VERSION when the card changes so browsers reload it.
 CARD_URL = "/family_locator_static/family-locator.js"
-CARD_VERSION = "2.13.0-drv1"
+CARD_VERSION = "2.15.0-drv1"
 # The map library (MapLibre GL 4.7.1, BSD-3 licence) ships with the integration instead of coming from a CDN.
 # The card asks for it with its version in the URL, so browsers may cache these files for a long time.
 FRONTEND = Path(__file__).parent / "frontend"
@@ -38,7 +39,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         StaticPathConfig(CARD_URL, str(FRONTEND / "family-locator.js"), False),
         StaticPathConfig("/family_locator_static/maplibre-gl.js", str(FRONTEND / "maplibre-gl.js"), True),
         StaticPathConfig("/family_locator_static/maplibre-gl.css", str(FRONTEND / "maplibre-gl.css"), True),
+        # Card translations, asked for with the card version in the URL.
+        StaticPathConfig("/family_locator_static/i18n", str(FRONTEND / "i18n"), True),
     ])
+    await hass.async_add_executor_job(i18n.load_all)
+    i18n.set_default(hass.config.language)
     add_extra_js_url(hass, f"{CARD_URL}?v={CARD_VERSION}")
 
     async def _watch(call: ServiceCall) -> None:

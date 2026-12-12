@@ -11,7 +11,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from . import access
-from .const import DOMAIN, INVITE_HOURS, SOURCE_OWNTRACKS, WATCH_DEFAULT_MINUTES
+from .const import DOMAIN, INVITE_HOURS, SOURCE_FINDMY, SOURCE_OWNTRACKS, WATCH_DEFAULT_MINUTES
 
 
 def _fl(hass: HomeAssistant):
@@ -22,7 +22,7 @@ def _fl(hass: HomeAssistant):
 def async_register_websocket(hass: HomeAssistant) -> None:
     for cmd in (
         ws_members, ws_track, ws_driving, ws_add, ws_update, ws_remove, ws_invite, ws_revoke, ws_watch,
-        ws_access_list, ws_access_set, ws_hidden_set, ws_sources, ws_set_source,
+        ws_access_list, ws_access_set, ws_hidden_set, ws_sources, ws_set_source, ws_findmy_link, ws_findmy_stop,
     ):
         websocket_api.async_register_command(hass, cmd)
 
@@ -98,6 +98,7 @@ async def ws_driving(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
     vol.Optional("person"): vol.Any(str, None),
     vol.Optional("hours", default=INVITE_HOURS): vol.All(vol.Coerce(int), vol.Range(1, 168)),
     vol.Optional("source", default=SOURCE_OWNTRACKS): str,
+    vol.Optional("findmy_backup", default=False): bool,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -108,8 +109,13 @@ async def ws_add(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     src = msg["source"]
     m = await fl.async_add_member(msg["name"], msg["kid"], msg.get("person"))
     if src == SOURCE_OWNTRACKS:
-        inv = await fl.async_create_invite(m["id"], msg["hours"])
+        inv = await fl.async_create_invite(m["id"], msg["hours"], findmy_backup=msg["findmy_backup"])
         return connection.send_result(msg["id"], {"member": fl.member_info(m["id"]), "invite": inv})
+    if src == SOURCE_FINDMY:
+        # Find My only: their setup link is just the Apple sign-in, done by them.
+        link = await fl.findmy.async_create_link(m["id"], "only", msg["hours"])
+        await fl.async_set_source(m["id"], SOURCE_FINDMY)
+        return connection.send_result(msg["id"], {"member": fl.member_info(m["id"]), "invite": link})
     # Located by a tracker Home Assistant already has: no OwnTracks setup link.
     cand = {c["id"]: c for c in fl.source_candidates(m["id"])}
     if src not in cand or cand[src].get("in_use_by"):
@@ -279,7 +285,10 @@ async def ws_set_source(hass: HomeAssistant, connection, msg: dict[str, Any]) ->
     mid, src = msg["member"], msg["source"]
     if mid not in fl.members:
         return connection.send_error(msg["id"], "not_found", "Unknown member")
-    if src != SOURCE_OWNTRACKS:
+    if src == SOURCE_FINDMY:
+        if not (fl.members[mid].get("findmy") or {}).get("state") == "ok":
+            return connection.send_error(msg["id"], "findmy_not_set_up", "Send them a Find My setup link first")
+    elif src != SOURCE_OWNTRACKS:
         cand = {c["id"]: c for c in fl.source_candidates(mid)}
         if src not in cand:
             return connection.send_error(msg["id"], "bad_source", "That tracker isn't one of this person's trackers")
@@ -287,3 +296,34 @@ async def ws_set_source(hass: HomeAssistant, connection, msg: dict[str, Any]) ->
             return connection.send_error(msg["id"], "source_in_use", "That tracker already locates someone else")
     await fl.async_set_source(mid, src)
     connection.send_result(msg["id"], fl.member_info(mid))
+
+
+# Find My for iPhones: the person signs in to Apple themselves, on their own setup link.
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_locator/findmy_link",
+    vol.Required("member"): str,
+    vol.Optional("mode", default="backup"): vol.In(["backup", "only"]),
+    vol.Optional("hours", default=INVITE_HOURS): vol.All(vol.Coerce(int), vol.Range(1, 168)),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_findmy_link(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    if msg["member"] not in fl.members:
+        return connection.send_error(msg["id"], "not_found", "Unknown member")
+    connection.send_result(msg["id"], await fl.findmy.async_create_link(msg["member"], msg["mode"], msg["hours"]))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "family_locator/findmy_stop", vol.Required("member"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_findmy_stop(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    if msg["member"] not in fl.members:
+        return connection.send_error(msg["id"], "not_found", "Unknown member")
+    await fl.findmy.async_stop(msg["member"])
+    connection.send_result(msg["id"], fl.member_info(msg["member"]))

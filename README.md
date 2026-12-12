@@ -113,7 +113,10 @@ hours: 24               # how much trip history to show at first (24, 72 or 168)
 map_mode: sat           # map, sat or 3d (the app remembers the last choice)
 on_person_tap: follow   # follow (default): jump to them and follow live; trail: show all their trips at once
 map_only: false         # true: just the map, full screen (great on a phone); admins keep a full card elsewhere
+layout: auto            # auto: map on top with lists underneath when the card is narrower than 700 px,
+                        #   side by side when wider; or stacked / side to always use one
 units: auto             # auto (follows Home Assistant), metric (km/h, km) or imperial (mph, miles)
+language: auto          # auto (each user's Home Assistant language) or de, es, fr, it, nl, pt, pl, sv, da, nb, fi, cs, en
 exclude:                # people never shown on this card
   - person.mqtt
 trackers:               # other trackers to show on the map, e.g. Traccar or a car tracker
@@ -144,6 +147,13 @@ Full walkthrough with screenshots: **[docs/adding-family.md](docs/adding-family.
 When it's connected, the Phones list shows **Live** or **Online · 🔒 encrypted**.
 
 Got a new phone? Tap **New phone** next to the person and send them the fresh link. The old phone stops working right away.
+
+### iPhones: Find My as a backup
+
+OwnTracks stops if someone swipes it closed. Tick **Also use Find My as a backup (iPhone)** when adding them (or
+Phones → the person → **Add Find My backup**): they sign in to their own Apple Account on their setup link, and if
+OwnTracks ever stops, Find My keeps them on the map and they're reminded to open it. You never see their Apple
+password. Details and trade-offs: **[docs/find-my.md](docs/find-my.md)**.
 
 ### Someone who won't install OwnTracks
 

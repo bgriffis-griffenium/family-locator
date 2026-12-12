@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.6.0
+- **iPhones with Find My.** An iPhone can be located through Apple's Find My, either as a **backup for OwnTracks**
+  (recommended) or as the person's **only** source. Find My keeps working even if someone closes all their apps.
+  - **They sign in themselves.** Each person signs in to their own Apple Account on their setup link, enters Apple's
+    code and picks their iPhone. The password is used once and never saved or shown to anyone; Home Assistant keeps
+    only Apple's session. Only the person being located needs an iPhone.
+  - **Adding someone:** tick **Also use Find My as a backup (iPhone)**, or choose **iPhone Find My** under
+    "How to find them". **Already on the map:** Phones → the person → **Add Find My backup** or **Change source**.
+  - **Backup:** when OwnTracks goes quiet for 15 minutes, Find My fills in (every minute while they move, 5 minutes
+    away, 15 at home), and OwnTracks takes over again as soon as it reports.
+  - **"Open OwnTracks" reminder:** if OwnTracks is quiet but Find My shows they've gone somewhere, they get a
+    reminder through the Home Assistant app that opens OwnTracks, or the parents do. At most every 3 hours, never at
+    night.
+  - **Apple sign-in expired:** the person's row says so and the parents are told; **Reconnect Find My** sends them a
+    new link. **Stop Find My** deletes the session.
+  - Guide: [docs/find-my.md](docs/find-my.md).
+
+## 0.5.2
+- **Fixed: map squeezed beside the lists on computers.** The map card only put the map on top (with people, alerts,
+  places and phones underneath) on phone-sized windows, so in a narrow dashboard column on a big screen it squeezed
+  everything side by side. It now follows the card's own width: narrower than 700 px, the map goes on top; wider,
+  side by side, as before. New card option `layout: stacked` or `layout: side` forces one. (Thanks Mike Cole, and
+  @richsimpson in #9)
+
+## 0.5.1
+- **"Got it" on crash alerts.** When a crash alert goes out, whoever taps **Got it** clears it from every phone,
+  and the rest of the family is told who has it, so nobody else calls around. The first tap wins. (Thanks @Jster42, #12)
+- **Crash check can be turned off.** Settings → Devices & services → Family Locator → Configure → untick
+  **Crash check**. It stays on by default, and the test action still works. (Thanks @rickyrickuk, #14)
+- **Fixed: people showing up twice** on the map and in the People list. If someone already had a Home Assistant
+  person (for example with the Home Assistant app), adding their phone to Family Locator could list the person and
+  the phone separately. Family Locator now treats the phone as part of that person: it uses the profile chosen when
+  they were added, or a person with the same first name if exactly one matches, and attaches the phone to that
+  person in Home Assistant when an admin opens the map. If you hid one of the doubles, show them again from
+  "Hidden from the map" at the bottom of the People list. (Thanks @Vidania80, #13)
+- Family Locator now finds each phone's tracker even when Home Assistant gave it a different name (like `_2`).
+
+## 0.5.0
+- **People in the same spot no longer pile up on the map.** Their pins fan out around the spot, each with a
+  line pointing back to exactly where they are (like Life360). Zoom in or out and they regroup on their own.
+  (Thanks @HQOFIQ, #7)
+- **13 languages.** The map card, the phone setup page, crash alerts, the status sensor and the setup screens now
+  come in English, German, Spanish, French, Italian, Dutch, Portuguese, Polish, Swedish, Danish, Norwegian, Finnish
+  and Czech. The card follows each user's Home Assistant language (or set `language:` on the card); the setup page
+  follows the phone's language. (Thanks @HQOFIQ, #7)
+- **Fixed: impossible top speeds** like "top 99 mph" on a short city trip. Speeds from trackers other than
+  OwnTracks and the Home Assistant app (Traccar, car integrations…) come in their own units, so Family Locator now
+  works their speed out from how far they moved. Single bad GPS fixes that jump out and back are ignored, and top
+  speed is checked against how far the trip actually went. (Thanks @HQOFIQ, #7)
+- Trips now show **average and top speed** side by side, in the list and in the trip details.
+
 ## 0.4.0
 - **Choose how each person is located.** Besides OwnTracks, someone can be located by a tracker Home Assistant
   already has: **Google Maps location sharing**, the **Home Assistant app**, or another GPS tracker on their person.
