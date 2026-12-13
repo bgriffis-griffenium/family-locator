@@ -23,6 +23,7 @@ from .const import (
     STATUS_LOCATION_OFF,
     STATUS_NO_SIGNAL,
     STATUS_PHONE_DEAD,
+    STATUS_STATIONARY,
     STATUS_WAITING,
 )
 from .hub import FamilyLocator, member_device_info
@@ -94,7 +95,7 @@ OFF_LABELS = {
     STATUS_WAITING: "Not connected yet",
 }
 MOVING = ("Driving", "Walking")
-ICONS = {"Home": "mdi:home", "Driving": "mdi:car", "Walking": "mdi:walk", "Away": "mdi:map-marker-outline"}
+ICONS = {"Home": "mdi:home", "Driving": "mdi:car", "Walking": "mdi:walk", "Here": "mdi:map-marker-check", "Away": "mdi:map-marker-outline"}
 
 
 class MemberStatus(SensorEntity, RestoreEntity):
@@ -150,6 +151,8 @@ class MemberStatus(SensorEntity, RestoreEntity):
             return "Walking"
         if st == STATUS_LIVE and self._label in MOVING and time.time() - getattr(self, "_moved_at", 0) < 180:
             return self._label  # stopped at a light: still on the way, for up to 3 minutes
+        if st == STATUS_STATIONARY:
+            return "Here"  # parked somewhere that isn't a saved place: "Here since 3:27 PM", not "Away"
         return "Away"
 
     def _refresh(self) -> None:

@@ -1025,10 +1025,14 @@ class FamilyLocator:
         has_app = self._companion(m)[0] is not None
         if ios.get("locationManagerAuthorizationStatus") in (1, 2):
             st = STATUS_LOCATION_OFF
-        elif (live_now or mph >= 5) and age > quiet_ok:
-            st = lost
         elif mid in self._unreachable:
             st = lost                  # we checked on the phone and it didn't answer
+        elif (live_now or mph >= 5) and age > quiet_ok:
+            # A phone that was parked when we last heard from it is not out of signal: in live mode
+            # (and with iPhone's movement-based reporting) a parked phone sends nothing at all.
+            # Only a phone that was moving, was offline, or has been silent for half a day is "lost".
+            parked = mph < 5 and p.get("conn") != "o" and age <= SILENT_SECONDS and lost != STATUS_PHONE_DEAD
+            st = STATUS_STATIONARY if parked else lost
         elif age <= STALE_MINUTES * 60:
             if live_now or (mph >= 2 and age < 120):
                 st = STATUS_LIVE if live_now else STATUS_ONLINE
