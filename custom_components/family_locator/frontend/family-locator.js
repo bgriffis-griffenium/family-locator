@@ -2820,7 +2820,19 @@
         const ms = tState ? speedMs(h, trk) : null;
         if (has && ms != null && ageMin < 15) {
           const mph = +ms * 2.23694;
-          chips.push(`<span class="chip ${mph >= 5 ? 'moving' : ''}"><ha-icon icon="${mph >= 5 ? 'mdi:speedometer' : 'mdi:map-marker'}"></ha-icon>${mph >= 1 ? spd(mph) + ' ' + spdU() : tr('Stopped')}</span>`);
+          // Standing still: "Here since 3:27 PM" from the member's status sensor, not just "Stopped".
+          let still = tr('Stopped');
+          if (mph < 1) {
+            const mid = tState && tState.attributes.member_id;
+            const sinceIso = mid && h.states['sensor.family_locator_' + mid + '_status'] && h.states['sensor.family_locator_' + mid + '_status'].attributes.since;
+            const sd = sinceIso ? new Date(sinceIso) : null;
+            if (sd && !isNaN(sd)) {
+              const t = sd.toLocaleTimeString(LOC(), { hour: 'numeric', minute: '2-digit' });
+              const day = sd.toDateString() === new Date().toDateString() ? '' : sd.toLocaleDateString(LOC(), { weekday: 'short' }) + ' ';
+              still = tr('Here since {time}', { time: day + t });
+            }
+          }
+          chips.push(`<span class="chip ${mph >= 5 ? 'moving' : ''}"><ha-icon icon="${mph >= 5 ? 'mdi:speedometer' : 'mdi:map-marker'}"></ha-icon>${mph >= 1 ? spd(mph) + ' ' + spdU() : still}</span>`);
         }
         if (has && home && s.state !== 'home' && home.attributes.latitude != null) {
           // Distance home by road: from Family Locator when it has it, else worked out here. Never a straight line.
