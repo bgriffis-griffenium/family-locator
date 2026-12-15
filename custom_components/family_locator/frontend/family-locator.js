@@ -1,4 +1,4 @@
-// Family Locator card v2.16.8  https://github.com/hurrell87/family-locator
+// Family Locator card v2.16.9  https://github.com/hurrell87/family-locator
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
@@ -3425,7 +3425,18 @@
       const moving = now === 'drive' || now === 'walk';
       const modeK = mo === 'drive_stopped' ? 'drive_stopped' : moving ? now : 'stop';
       if (mo === 'drive_stopped') mph = 0;
-      const mode = tr({ drive: 'Driving', walk: 'Walking', stop: 'Stopped', drive_stopped: 'Driving (stopped)' }[modeK]);
+      let mode = tr({ drive: 'Driving', walk: 'Walking', stop: 'Stopped', drive_stopped: 'Driving (stopped)' }[modeK]);
+      if (modeK === 'stop') {
+        // Standing still: "Here since 2:30 PM" from the member's status sensor, not just "Stopped".
+        const mid = st.attributes && st.attributes.member_id;
+        const ss = mid && h.states['sensor.family_locator_' + mid + '_status'];
+        const sd = ss && ss.attributes.since ? new Date(ss.attributes.since) : null;
+        if (sd && !isNaN(sd)) {
+          const t = sd.toLocaleTimeString(LOC(), { hour: 'numeric', minute: '2-digit' });
+          const day = sd.toDateString() === new Date().toDateString() ? '' : sd.toLocaleDateString(LOC(), { weekday: 'short' }) + ' ';
+          mode = tr('Here since {time}', { time: day + t });
+        }
+      }
       const icon = modeK.startsWith('drive') ? 'mdi:car' : modeK === 'walk' ? 'mdi:walk' : 'mdi:map-marker';
       const lat = +a.latitude, lon = +a.longitude;
       const zone = s.state !== 'not_home' && s.state !== 'unknown' ? placeName(s.state) : null;
