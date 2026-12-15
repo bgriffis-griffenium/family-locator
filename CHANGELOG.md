@@ -1,5 +1,74 @@
 # Changelog
 
+## 0.7.7
+- **Stop-and-go traffic stays "Driving".** In a traffic jam the status, the pins and the live view kept switching
+  between Driving, Walking and Stopped, because creeping forward looks like walking speed. Now, once someone is
+  driving, Family Locator watches for what a jam has and a walk doesn't: the queue moving at car speed every few
+  minutes, and staying on the road the car was on. They stay **Driving** (or **Driving (stopped)**) until they
+  walk away from the road after parking, walk at a steady pace for 4 minutes with nothing faster, arrive at a saved
+  place, or don't move on for 15 minutes. Walks after parking are still walks, and "Show all movement" colours
+  them the same way.
+- Live tracking stays on while sitting in traffic, so the phone doesn't drop to battery saver (or show No signal)
+  in a long queue, and catches the drive again as soon as it moves.
+- Checked on about a day of real driving: status changes inside drives went from 90 to 3, with walks outside drives
+  still counted as walks.
+- The Validate (Hassfest) check passes again (the setup example address is now a placeholder).
+
+## 0.7.6
+- **Setup works with a Cloudflare Tunnel or reverse proxy.** If Home Assistant didn't know its public address (its
+  **Internet** URL was never filled in, which a working Cloudflare Tunnel doesn't need), setup stopped with "needs to
+  be reachable from outside your home". Now it asks for the address instead (like `https://ha.example.com`), checks
+  it's https and not an IP or `.local` name, and uses it for every setup and Find My link. It can be changed later
+  under Family Locator → **Configure**. The remote access guide also explains the Cloudflare Access bypass for
+  `/api/webhook/*`. (#43, thanks @mammothguns, @StevieMac70, and @richsimpson for the tips)
+- **iPhones can get alerts.** Making an alert said there was no phone when the Home Assistant app's tracker wasn't on
+  the person (common when Family Locator's tracker is used instead). Phones are now also found from the Home Assistant
+  app signed in with that login. The quiet-phone recheck uses this too. (#44, thanks @Pocketsizedhulk)
+- **Other trackers show their real speed.** With a tracker other than Family Locator or the Home Assistant app
+  (Traccar, GPS Logger, a car...), the live view showed 0 and Stopped while driving. Speed is now worked out from
+  the last two positions when the tracker's own speed can't be trusted. (#47, thanks @whistleon)
+- **Driving reports use your units:** km and km/h for metric users, like the rest of the card. (#47)
+- A SECURITY.md explains how to report a security or privacy problem privately. (#48, thanks @sloncek)
+
+## 0.7.5
+- **Alerts for several people work on a test run.** The message named whoever arrived or left with a template that
+  read `trigger.to_state`, which a manual test run (Run actions in the automation) doesn't have, so it failed with
+  `'dict object' has no attribute 'to_state'` and nothing was sent. It now names everyone on the alert when there's
+  no one who triggered it. The same goes for "arrives or leaves" and for speeding alerts. (#46, #49, thanks
+  @kanalia7355, and @Pocketsizedhulk for reporting)
+  Alerts made before this are updated by themselves the next time the person who set them up opens the map.
+- **Copy link works on http and in the Home Assistant app.** Copy link on a setup link or Find My link did nothing
+  when Home Assistant was opened over http (common at home) or the app blocked the clipboard. It now falls back to
+  the older copy command, and if that fails too it says to press and hold the link or use Share. (#45, thanks
+  @lewisfab)
+
+## 0.7.4
+- **iPhones on Find My stay signed in.** Apple's sign-in has a short web session (runs out within about a day) and
+  a long-lived "keep me signed in" token. Family Locator only reused the short session, so once it ran out it asked
+  the person to sign in again, often every day or two. Now it renews the session from the saved token, the way
+  icloud.com does, with no password or code. A new link is only needed when Apple really ended the sign-in
+  (password changed, signed out everywhere, trusted browser removed, or Apple's trust ran out after about two months).
+- A check that finds Apple's session stale renews it and tries again once, instead of going straight to
+  "sign in again". Apple outages (5xx) no longer count as being signed out.
+- Anyone already showing **Apple sign-in expired** is retried every hour from their saved token, so they come back
+  by themselves if Apple still accepts it.
+
+## 0.7.3
+- **Find the drives with the events you're looking for.** In a driving report, tapping **Speeding**, **Hard braking**
+  or **Rapid accel** now also filters the drives underneath to only the ones that had that event, with that event
+  highlighted on each drive. A line above the list says how many there are, with **Show all drives** to go back
+  (or tap **All drives**).
+
+## 0.7.2
+- **No more "No signal" after every drive.** In live mode OwnTracks only reports after the phone moves, so a parked
+  phone went quiet and showed No signal about two minutes after arriving, until it moved again. Now a phone that
+  slowed down and then went quiet goes back to battery saver after a few minutes, without the No signal flash.
+  A phone last heard at driving speed still shows No signal, so a real loss of signal on the road is still shown.
+  (#39, thanks @lewisfab)
+- **Find My is only offered for iPhones.** Android phones no longer get "Add Find My backup" or "iPhone Find My"
+  under Change source, unless Find My was already set up for them. A Find My link that was sent but never used
+  can now be cancelled (**Cancel Find My link**). (#40, thanks @lewisfab)
+
 ## 0.7.1
 - **Set your family's speeding speed in the card.** ⋮ → Settings → **Speeding starts at**: one family can flag 70 mph,
   another 80 mph (the default). Admins change it; everyone else sees it. It applies to speeding alerts straight

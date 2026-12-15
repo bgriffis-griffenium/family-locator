@@ -33,11 +33,12 @@ from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util, slugify
 
-from . import driving
+from . import driving, movement
 from .access import async_grandfather
 from .const import (
     BACKFILL_SECONDS,
     CONF_CRASH_CHECK,
+    CONF_PUBLIC_URL,
     CONF_MOVE_SPEED_MPH,
     CONF_RETENTION_DAYS,
     CONF_SPEEDING_MPH,
@@ -103,6 +104,9 @@ MOVE_CFG = {
     "locatorInterval": 5,           # iOS: publish at least every 5 s
     "locatorDisplacement": 15,      # iOS: or every 15 m (about every 1-2 s at road speed)
 }
+
+
+RECENT_MAX = 400  # about 20 minutes of live-mode points: enough to tell a traffic jam from a walk
 
 
 class FamilyLocator:
@@ -178,7 +182,7 @@ class FamilyLocator:
             if latest:
                 self.last[mid] = latest
             pts = await self.hass.async_add_executor_job(self.db.recent, mid, 900)
-            self._recent[mid] = deque(pts, maxlen=200)
+            self._recent[mid] = deque(pts, maxlen=RECENT_MAX)
         now = time.time()
         self._stats_dirty = set(self.members)  # sensors get this week's totals on the first tick
         for token, inv in list(self.data["invites"].items()):
@@ -241,14 +245,39 @@ class FamilyLocator:
         if self.findmy:
             self.findmy.tick(now)
         for mid, m in self.members.items():
+            self._maybe_end_drive(mid, m, now)
             self._maybe_recheck(mid, m, now)
             self._maybe_drive_home(mid, now)
             async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
         await self._maybe_week_stats(now)
 
+    @callback
+    def _maybe_end_drive(self, mid: str, m: dict[str, Any], now: float) -> None:
+        """Live mode, and the phone went quiet after slowing down: they've arrived. Back to battery-saver.
+
+        In live mode OwnTracks only reports after the phone moves about 15 m, so a parked phone goes
+        quiet before _auto_mode sees the few minutes of "stopped" points it waits for. Without this
+        the member stayed in live mode, showed "No signal" two minutes after parking, and stayed
+        that way until the phone moved again.
+        """
+        if m.get("mode") != MODE_MOVE or self.watch_until.get(mid, 0) > now:
+            return
+        p = self.last.get(mid)
+        if not p or now - p["tst"] < STOP_MINUTES * 60:
+            return
+        if self._mph(p) >= self.move_mph:
+            return  # last heard at speed: really lost on the road, so keep showing "No signal"
+        if self.in_jam(mid, now):
+            return  # sitting in traffic: keep live tracking for when the queue moves (movement.py ends it)
+        self._set_mode(mid, MODE_SIGNIFICANT)
+
     # ---------- the Home Assistant app on the same phone ----------
     def _companion_tracker(self, m: dict[str, Any]) -> tuple[str, er.RegistryEntry] | None:
-        """Select the same registered Companion tracker for status and push commands."""
+        """Select the same registered Companion tracker for status and push commands.
+
+        First the Home Assistant app tracker on the person. Many families put only Family Locator's own
+        tracker on the person, so otherwise use the app signed in with that person's login (#44).
+        """
         st = self.hass.states.get(m.get("person") or "")
         if st is None:
             return None
@@ -257,7 +286,35 @@ class FamilyLocator:
             e = ent_reg.async_get(trk)
             if e and e.platform == "mobile_app" and e.device_id:
                 return trk, e
+        uid = st.attributes.get("user_id")
+        for entry in self.companion_entries(uid):
+            for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+                if e.domain == "device_tracker" and e.device_id and not e.disabled_by:
+                    return e.entity_id, e
         return None
+
+    def companion_entries(self, user_id: str | None) -> list[Any]:
+        """The Home Assistant app installs signed in with this login."""
+        if not user_id:
+            return []
+        return [e for e in self.hass.config_entries.async_entries("mobile_app")
+                if e.data.get("user_id") == user_id and not e.disabled_by]
+
+    def notify_services_for(self, user_id: str | None) -> list[dict[str, str]]:
+        """Notify services of the Home Assistant apps signed in with this login (for the card's alerts)."""
+        dev_reg = dr.async_get(self.hass)
+        out: list[dict[str, str]] = []
+        for entry in self.companion_entries(user_id):
+            names = [entry.data.get("device_name") or entry.title or ""]
+            for dev in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+                names += [dev.name_by_user or "", dev.name or ""]
+            for n in names:
+                svc = f"mobile_app_{slugify(n)}" if n else ""
+                if svc and self.hass.services.has_service("notify", svc):
+                    if all(o["svc"] != svc for o in out):
+                        out.append({"svc": svc, "name": entry.data.get("device_name") or entry.title or svc})
+                    break
+        return out
 
     def _companion_recheck_command(self, m: dict[str, Any]) -> str | None:
         """Use the Companion registration, not the OwnTracks platform or device name."""
@@ -425,8 +482,15 @@ class FamilyLocator:
                 return await cloud.async_get_or_create_cloudhook(self.hass, webhook_id)
         except Exception:  # noqa: BLE001
             _LOGGER.debug("Cloudhook not available, using external URL", exc_info=True)
-        base = get_url(self.hass, allow_internal=False, allow_ip=False, prefer_external=True)
+        base = self.public_url or get_url(self.hass, allow_internal=False, allow_ip=False, prefer_external=True)
         return f"{base}{webhook.async_generate_path(webhook_id)}"
+
+    @property
+    def public_url(self) -> str | None:
+        """The address phones use, if it was typed in at setup or in the options (Cloudflare and the like)."""
+        o, d = self.entry.options, self.entry.data
+        url = o[CONF_PUBLIC_URL] if CONF_PUBLIC_URL in o else d.get(CONF_PUBLIC_URL)
+        return url or None
 
     async def _delete_cloudhook(self, webhook_id: str) -> None:
         try:
@@ -467,11 +531,12 @@ class FamilyLocator:
             "last": (self.last.get(mid) or {}).get("tst") if self.is_owntracks(m) else None,
         }]
         f = m.get("findmy")
-        out.append({
-            "id": SOURCE_FINDMY, "kind": "findmy", "name": (f or {}).get("device_name") or "iPhone",
-            "ready": bool(f) and f.get("state") == "ok", "encrypted": False, "setup": bool(f),
-            "last": (self.last.get(mid) or {}).get("tst") if self.source_of(m) == SOURCE_FINDMY else None,
-        })
+        if f or m.get("platform") != "android":  # Find My only locates iPhones
+            out.append({
+                "id": SOURCE_FINDMY, "kind": "findmy", "name": (f or {}).get("device_name") or "iPhone",
+                "ready": bool(f) and f.get("state") == "ok", "encrypted": False, "setup": bool(f),
+                "last": (self.last.get(mid) or {}).get("tst") if self.source_of(m) == SOURCE_FINDMY else None,
+            })
         st = self.hass.states.get(m.get("person") or "")
         used = {self.source_of(o): oid for oid, o in self.members.items() if oid != mid}
         for trk in (st.attributes.get("device_trackers", []) if st else []):
@@ -572,7 +637,7 @@ class FamilyLocator:
             "device_status": None,
         }
         self.members[mid] = m
-        self._recent[mid] = deque(maxlen=200)
+        self._recent[mid] = deque(maxlen=RECENT_MAX)
         self._register_member_hook(mid, m)
         await self._save()
         async_dispatcher_send(self.hass, SIGNAL_MEMBER_ADDED, mid)
@@ -828,7 +893,7 @@ class FamilyLocator:
         self._unreachable.pop(mid, None)   # we just heard from it
         self._rechecked.pop(mid, None)
         if not p["backfilled"]:
-            recent = self._recent.setdefault(mid, deque(maxlen=200))
+            recent = self._recent.setdefault(mid, deque(maxlen=RECENT_MAX))
             prev = recent[-1] if recent and recent[-1]["tst"] < p["tst"] else None
             recent.append(p)
             # Crash check needs OwnTracks' frequent reports; other trackers report too seldom for it.
@@ -950,7 +1015,7 @@ class FamilyLocator:
         if self._mph(p) >= self.move_mph:
             self._set_mode(mid, MODE_MOVE)
             return
-        if m.get("mode") == MODE_MOVE and self.watch_until.get(mid, 0) < time.time():
+        if m.get("mode") == MODE_MOVE and self.watch_until.get(mid, 0) < time.time() and not self.in_jam(mid, p["tst"]):
             pts = [q for q in self._recent.get(mid, ()) if q["tst"] >= p["tst"] - STOP_MINUTES * 60]
             # Stopped = barely moved for a few minutes (walking still counts as moving).
             if pts and p["tst"] - pts[0]["tst"] >= (STOP_MINUTES - 1) * 60 and max(
@@ -1015,7 +1080,11 @@ class FamilyLocator:
             c.get("action") == "setConfiguration" for c in self._pending.get(mid, [])
         )
         if live_now:
-            quiet_ok = 120
+            # Slow or stopped in live mode is normal quiet (the phone only reports after moving), and
+            # _maybe_end_drive switches it back to battery-saver after STOP_MINUTES.
+            quiet_ok = 120 if mph >= self.move_mph else STOP_MINUTES * 60 + 60
+            if mph < self.move_mph and self.in_jam(mid):
+                quiet_ok = movement.HOLD_ROAD_S + 60  # standing in traffic: the phone only reports when it moves
         elif mph >= 5:
             quiet_ok = 7 * 60 if m.get("platform") == "ios" else 5 * 60
         else:
@@ -1049,6 +1118,28 @@ class FamilyLocator:
         checked = self._checked_at(mid)
         return {"status": st, "age": int(age), "mph": round(mph, 1), "checked": int(checked) if checked else None}
 
+    def motion(self, mid: str, now: float | None = None) -> str | None:
+        """drive, drive_stopped, walk or stop right now, with stop-and-go traffic kept as a drive (movement.py)."""
+        now = time.time() if now is None else now
+        pts = [q for q in self._recent.get(mid, ()) if q["tst"] >= now - 20 * 60]
+        last = self.last.get(mid)
+        if last and last["tst"] >= now - 20 * 60 and (not pts or last["tst"] > pts[-1]["tst"]):
+            pts.append(last)
+        return movement.current(pts, now)
+
+    def in_jam(self, mid: str, now: float | None = None) -> bool:
+        """In the car and not moving (traffic, a long light), away from any saved place."""
+        p = self.last.get(mid)
+        return bool(p) and self.motion(mid, now) == "drive_stopped" and not self.in_zone(p)
+
+    def in_zone(self, p: dict[str, Any]) -> bool:
+        try:
+            from homeassistant.components.zone import async_active_zone  # noqa: PLC0415
+
+            return async_active_zone(self.hass, p["lat"], p["lon"], p.get("acc") or 0) is not None
+        except Exception:  # noqa: BLE001 - zones not loaded yet
+            return False
+
     def member_info(self, mid: str) -> dict[str, Any]:
         m = self.members[mid]
         p = self.last.get(mid)
@@ -1064,6 +1155,7 @@ class FamilyLocator:
             "findmy": self.findmy.info(mid) if self.findmy else None,
             "cfg_ver": m.get("cfg_ver", 1),
             **self.status(mid),
+            "motion": self.motion(mid),
         }
         if p:
             info["last"] = {k: p.get(k) for k in ("tst", "lat", "lon", "acc", "vel", "batt", "bs", "conn", "backfilled")}

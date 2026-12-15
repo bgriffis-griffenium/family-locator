@@ -1,4 +1,4 @@
-// Family Locator card v2.16.1  https://github.com/hurrell87/family-locator
+// Family Locator card v2.16.7  https://github.com/hurrell87/family-locator
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
@@ -18,8 +18,13 @@
   const GUIDE_URL = 'https://github.com/hurrell87/family-locator/blob/main/docs/troubleshooting.md';
   const ISSUES_URL = 'https://github.com/hurrell87/family-locator/issues';
   const RELEASES_URL = 'https://github.com/hurrell87/family-locator/releases';
-  const NEW_VERSION = '0.7.1';
+  const NEW_VERSION = '0.7.7';
   const NEW_IN = [
+    'Stop-and-go traffic stays Driving instead of flipping between Driving, Walking and Stopped.',
+    'iPhones on Find My stay signed in: Apple\u2019s sign-in is renewed by itself instead of asking for a new link every day or two.',
+    'In a driving report, tapping Speeding, Hard braking or Rapid accel now lists only the drives that had them.',
+    'Phones go back to battery saver after parking, instead of showing No signal after every drive.',
+    'Android phones are no longer offered Find My (it only finds iPhones), and an unused Find My link can be cancelled.',
     'Speeding: set the speed it starts at for your family (⋮ → Settings), with how it\u2019s checked, and a new "Is speeding" alert.',
     'Tap a drive in a driving report to see it on the map, with a marker where each hard brake, rapid acceleration or speeding happened.',
     'A ⋮ menu with Settings, Troubleshooting and What\u2019s new.',
@@ -44,6 +49,12 @@
     ['iPhone shows "URI or file configuration not allowed"', 'In OwnTracks tap ⓘ → Settings → Remote Control, turn on Allow external configuration, then open the setup link again.'],
   ];
   const FIXED = [
+    ['0.7.7', ['In stop-and-go traffic the status kept switching between Driving, Walking and Stopped.']],
+    ['0.7.6', ['Setup stopped with "needs to be reachable from outside your home" for Cloudflare Tunnel users.', 'iPhones signed in to the Home Assistant app showed "no phone" when making an alert.', 'Other trackers showed 0 and Stopped while driving.', 'Driving reports showed miles and mph for km/h users.']],
+    ['0.7.5', ['Alerts for several people failed on a test run.', 'Copy link did nothing on http or in the Home Assistant app.']],
+    ['0.7.4', ['Find My asked iPhones to sign in again every day or two.']],
+    ['0.7.3', ['Event tiles in a driving report didn\u2019t filter the drives.']],
+    ['0.7.2', ['Everyone in the car showed No signal a couple of minutes after parking.', 'Android phones were offered Find My, which only finds iPhones.']],
     ['0.7.1', ['Tapping a drive in the driving report did nothing.', 'Expanded sections in Settings and Troubleshooting snapped closed when a location updated.']],
     ['0.7.0', ['iPhones got Android "command_update_sensors" notices when they went quiet.', 'iPhones with encryption ignored commands, so they never switched to live tracking while driving.', 'The People list kept saying Driving after someone had stopped.']],
     ['0.6.1', ['Find My screens were only in English.']],
@@ -97,6 +108,22 @@
       .then((r) => (r.ok ? r.json() : {}))
       .catch(() => ({}))
       .then((d) => { if (I18N.loading === req) done(d); });
+  }
+  // Copy text to the clipboard. The modern clipboard needs a secure (https) page and can be blocked in the
+  // Home Assistant app, so fall back to the older copy command before giving up.
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) { /* fall back below */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.appendChild(ta);
+    let ok = false;
+    try { ta.select(); ta.setSelectionRange(0, text.length); ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
   }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Parked and fine: the latest sign of life (OwnTracks or the phone's Home Assistant app). Otherwise the last location.
@@ -167,6 +194,75 @@
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(q)));
   };
   const mi = (p, q) => miles(p.lat, p.lon, q.lat, q.lon);
+
+  // Driving / walking / stopped from a run of points, with stop-and-go traffic kept as driving.
+  // The same rules as movement.py on the server (read its notes); keep the two in step.
+  // Points: { t: ms, lat, lon, spd: m/s or null, acc?, cog? }.
+  const MV = { VEH: 10, BURST: 7, STILL: 1.5, WALK_MAX: 4.5, HOLD_BURST: 240, HOLD_ROAD: 900, WALK_STEADY: 240,
+    OFF_ROAD: 90, STILL_BEFORE_WALK: 60, NEAR_M: 40, CORRIDOR: 35, MAX_ACC: 100 };
+  const bearing = (a, b) => {
+    const r = Math.PI / 180, la1 = a.lat * r, la2 = b.lat * r, dlo = (b.lon - a.lon) * r;
+    const y = Math.sin(dlo) * Math.cos(la2), x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dlo);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  };
+  const turnDeg = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  function motionRun(pts) {
+    const out = [];
+    let inDrive = false, fast = null, heading = null, prev = null, kind = null;
+    let stillSince = null, wasStill = false, slowSince = null, slowMax = 0, offSince = null;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], t = p.t / 1000;
+      if ((p.acc || 0) > MV.MAX_ACC) { out.push(kind || 'stop'); continue; }
+      let mph = 0;
+      if (p.spd != null && p.spd >= 0) mph = p.spd * 2.23694;
+      else if (prev) { const dt = (p.t - prev.t) / 1000; if (dt >= 3 && dt <= 300) mph = (mi(prev, p) * 1609.344 / dt) * 2.23694; }
+      let relabel = null;
+      if (mph >= MV.VEH || (inDrive && mph >= MV.BURST)) {
+        if (fast && mi(fast, p) * 1609.344 >= 30) heading = bearing(fast, p);
+        else if (p.cog != null) heading = +p.cog;
+        inDrive = true; fast = p; stillSince = slowSince = offSince = null; wasStill = false; slowMax = 0;
+        kind = 'drive';
+      } else if (inDrive) {
+        const moved = mi(fast, p) * 1609.344;
+        const onRoad = moved <= MV.NEAR_M || heading == null || turnDeg(bearing(fast, p), heading) <= MV.CORRIDOR;
+        if (mph < MV.STILL) {
+          stillSince = stillSince || t;
+          if (t - stillSince >= MV.STILL_BEFORE_WALK) wasStill = true;
+          slowSince = null; slowMax = 0;
+        } else { slowSince = slowSince || t; slowMax = Math.max(slowMax, mph); }
+        offSince = onRoad ? null : (offSince || t);
+        const walking = slowSince != null && mph >= MV.STILL && mph <= MV.WALK_MAX;
+        const offFor = offSince == null ? 0 : t - offSince;
+        let end = null;
+        if (walking && !onRoad && ((wasStill && offFor >= 30) || offFor >= MV.OFF_ROAD)) end = wasStill && stillSince ? stillSince : offSince;
+        else if (walking && t - slowSince >= MV.WALK_STEADY && slowMax <= MV.WALK_MAX) end = slowSince;
+        else if (t - fast.t / 1000 > MV.HOLD_ROAD) end = fast.t / 1000 + 1;
+        if (end != null && t - fast.t / 1000 > 20) {
+          inDrive = false; fast = null; heading = null; relabel = end;
+          kind = mph >= MV.STILL ? 'walk' : 'stop';
+        } else kind = mph >= MV.STILL ? 'drive' : 'drive_stopped';
+      } else kind = mph >= MV.STILL ? 'walk' : 'stop';
+      out.push(kind);
+      if (relabel != null) {
+        for (let j = i - 1; j >= 0 && pts[j].t / 1000 >= relabel && (out[j] === 'drive' || out[j] === 'drive_stopped'); j--) {
+          out[j] = out[j] === 'drive_stopped' ? 'stop' : 'walk';
+        }
+      }
+      prev = p;
+    }
+    return { labels: out, inDrive, fast, kind };
+  }
+  const labelMotion = (pts) => motionRun(pts).labels;
+  function motionNow(pts, nowMs) {
+    if (!pts || !pts.length) return null;
+    const r = motionRun(pts), age = (nowMs - pts[pts.length - 1].t) / 1000;
+    if (r.inDrive && r.fast) {
+      if ((nowMs - r.fast.t) / 1000 > MV.HOLD_ROAD) return 'stop';
+      if (r.kind === 'drive' && age > 120) return 'drive_stopped';
+      return r.kind;
+    }
+    return age > 300 ? 'stop' : r.kind;
+  }
   // A tracker's "speed" in m/s, only from trackers known to report m/s: Family Locator's own and the
   // Home Assistant app. Others (Traccar, car integrations...) use km/h, mph or knots, so a 44 km/h
   // reading would show as 99 mph. For those, speed is worked out from movement instead.
@@ -780,6 +876,8 @@
   .evm.on{transform:scale(1.25)}
   .evpop{position:absolute;transform:translate(-50%,calc(-100% - 22px));background:#0f1726;color:#e9f1ff;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.35;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.55);pointer-events:none;z-index:5}
   .evpop b{display:block;font-size:14px;margin-bottom:2px}.evpop b.r{color:#ff6b75}.evpop b.o{color:#fbbf24}
+  .dfilter{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 2px;padding:10px 12px;border-radius:12px;background:rgba(79,209,255,.08);border:1px solid rgba(79,209,255,.25);font-size:13px;color:#cfe9ff}
+  .chip.bad.hl{box-shadow:0 0 0 2px #ff6b75 inset;color:#fff}
   .trip.drv{cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit}
   .trip.drv .go{margin-left:auto;font-size:12px;color:var(--accent,#4fd1ff);display:flex;align-items:center;gap:3px}
   .maplibregl-ctrl-group{background:rgba(8,18,32,.8)!important;border:1px solid rgba(79,209,255,.3);box-shadow:none!important}
@@ -1298,13 +1396,13 @@
         const a = h.states[this._person] && h.states[this._person].attributes;
         if (a && a.latitude != null && !(this._range && this._range.pid === this._person)) pts.push({ t: Date.now(), lat: +a.latitude, lon: +a.longitude, spd: null });
         let cur = null;
+        const lab = labelMotion(pts);   // stop-and-go traffic stays a drive (same rules as the status)
         const flush = () => { if (cur && cur.coordinates.length > 1) trail.push({ type: 'Feature', properties: { color: cur.kind === 'drive' ? PREF.cDrive : PREF.cWalk, kind: cur.kind }, geometry: { type: 'LineString', coordinates: cur.coordinates } }); };
         for (let i = 1; i < pts.length; i++) {
           const q = pts[i - 1], p = pts[i];
           const dt = (p.t - q.t) / 3600e3, d = mi(q, p);
           if (dt * 60 > 30 && d > 1) { flush(); cur = null; continue; }   // a long gap far apart: don't draw a straight line across town
-          const mph = p.spd != null ? p.spd * 2.23694 : dt > 0 ? d / dt : 0;
-          const kind = mph >= 10 ? 'drive' : 'walk';
+          const kind = lab[i] === 'drive' || lab[i] === 'drive_stopped' ? 'drive' : 'walk';
           if (!cur || cur.kind !== kind) { flush(); cur = { kind, coordinates: [[q.lon, q.lat]] }; }
           cur.coordinates.push([p.lon, p.lat]);
         }
@@ -1505,7 +1603,7 @@
       if (!this._flPresent()) return;
       if (this._flAt && Date.now() - this._flAt < 30000) return;
       this._flBusy = true;
-      h.callWS({ type: 'family_locator/members' }).then((r) => { this._fl = r.members || []; this._flOk = true; this._me = r.me || null; this._hidden = r.hidden || []; this._things = r.things || []; this._settings = r.settings || this._settings || null; this._flOwners(); })
+      h.callWS({ type: 'family_locator/members' }).then((r) => { this._fl = r.members || []; this._flOk = true; this._me = r.me || null; this._hidden = r.hidden || []; this._things = r.things || []; this._settings = r.settings || this._settings || null; this._ownPhones = r.my_phones || []; this._flOwners(); })
         .catch(() => { this._flOk = false; })
         .finally(() => { this._flBusy = false; this._meReady = true; this._flAt = Date.now(); this._sig = ''; this._update(); });
     }
@@ -1930,6 +2028,10 @@
           if (notify[svc]) out.push({ svc, name: (h.states[t] && h.states[t].attributes.friendly_name) || svc, main: t === a.source });
         }
       }
+      // The Home Assistant apps signed in with this login, even when their tracker isn't on the person (#44).
+      for (const p of this._ownPhones || []) {
+        if (notify[p.svc] && !out.some((x) => x.svc === p.svc)) out.push({ svc: p.svc, name: p.name || p.svc, main: !out.length });
+      }
       return out;
     }
 
@@ -1976,6 +2078,7 @@
           if (cfg) out[eid] = { id, entity: eid, cfg };
         }
         this._rules = out;
+        this._upgradeRules(out);
       } finally {
         this._rulesLoading = false;
         this._rulesSig = sigAtStart;
@@ -2026,6 +2129,23 @@
       return this._persons.some((p) => this._hass.states[p].attributes.user_id === uid && this._isKidPerson(p));
     }
 
+    // Alerts saved by older versions read the trigger's state or event directly, which breaks a manual
+    // test run (#46). Rebuild the ones this login set up (so the message stays in their own language and
+    // units), once per page load. The rule itself, who gets it and whether it's paused don't change.
+    async _upgradeRules(rules) {
+      if (this._rulesUpgraded) return;
+      this._rulesUpgraded = true;
+      const uid = this._hass.user && this._hass.user.id;
+      const OLD = /trigger\.to_state|\{% if trigger\.event ==|trigger\.event\.data\./;
+      for (const [entity, r] of Object.entries(rules)) {
+        const m = r.cfg && r.cfg.variables && r.cfg.variables.fl_rule;
+        if (!m || m.owner !== uid || !OLD.test(JSON.stringify(r.cfg))) continue;
+        const rule = { ...m };
+        delete rule.notify;
+        try { await this._saveRule(entity, rule); } catch (e) { /* leave it; it still works for real arrivals */ }
+      }
+    }
+
     async _saveRule(entity, rule) {
       const r = this._rules && this._rules[entity];
       if (!r) return;
@@ -2038,7 +2158,10 @@
       const people = peopleOf(r), one = people.length === 1;
       const place = this._zoneName(r.zone), clock = r.time ? fmtClock(r.time) : '';
       // With several people the message names whoever it was, worked out by Home Assistant when it fires.
-      const trigWho = "{{ (trigger.to_state.attributes.friendly_name or trigger.to_state.name).split(' ')[0] }}";
+      // A manual test run has no entity_id/to_state in the trigger dict, so look them up with .get()
+      // and fall back to naming everyone instead of failing to render (#46).
+      const fallbackWho = people.map((p) => this._first(p)).join(' or ');
+      const trigWho = "{{ ((state_attr(trigger.get('entity_id'), 'friendly_name') if trigger.get('entity_id') else '') or (trigger.get('to_state').name if trigger.get('to_state') else '') or '').split(' ')[0] or " + JSON.stringify(fallbackWho) + " }}";
       const itemWho = "{{ (state_attr(repeat.item, 'friendly_name') or repeat.item).split(' ')[0] }}";
       const who = one ? this._first(people[0]) : trigWho;
       let triggers, msg, perPerson = null;
@@ -2047,9 +2170,11 @@
       if (r.type === 'speeding') {
         // Fired by Family Locator once per speeding stretch (see "How speeding is checked" in ⋮ → Settings).
         triggers = [{ trigger: 'event', event_type: 'family_locator_driving_event', event_data: { kind: 'speeding' } }];
-        conditions.push({ condition: 'template', value_template: '{{ trigger.event.data.person in ' + JSON.stringify(people) + ' }}' });
-        const sp = (k) => U.metric ? `{{ (trigger.event.data.${k} * 1.609344) | round(0) | int }} km/h` : `{{ trigger.event.data.${k} }} mph`;
-        const evWho = one ? who : "{{ (trigger.event.data.name or '').split(' ')[0] }}";
+        // Read the event's data defensively: a manual test run (Run actions) has no event (#46).
+        const EVD = "(trigger.get('event').data if trigger.get('event') else {})";
+        conditions.push({ condition: 'template', value_template: '{{ ' + EVD + ".get('person') in " + JSON.stringify(people) + ' }}' });
+        const sp = (k) => U.metric ? `{{ ((${EVD}.get('${k}') or 0) * 1.609344) | round(0) | int }} km/h` : `{{ ${EVD}.get('${k}') or '?' }} mph`;
+        const evWho = one ? who : "{{ ((" + EVD + ".get('name') or '').split(' ')[0]) or " + JSON.stringify(fallbackWho) + ' }}';
         msg = tr('{who} is speeding: {speed} (speeding is {limit} or faster)', { who: evWho, speed: sp('peak_mph'), limit: sp('threshold_mph') });
         mode = 'queued';
       } else if (r.type === 'arrive') {
@@ -2060,7 +2185,7 @@
         msg = tr('{who} left {place}', { who, place });
       } else if (r.type === 'arrive_leave') {
         triggers = ['enter', 'leave'].map((event) => ({ trigger: 'zone', entity_id: one ? people[0] : people, zone: r.zone, event }));
-        msg = "{% if trigger.event == 'enter' %}" + tr('{who} arrived at {place}', { who, place }) + '{% else %}' + tr('{who} left {place}', { who, place }) + '{% endif %}';
+        msg = "{% if trigger.get('event') == 'enter' %}" + tr('{who} arrived at {place}', { who, place }) + '{% else %}' + tr('{who} left {place}', { who, place }) + '{% endif %}';
       } else {
         triggers = [{ trigger: 'time', at: r.time.length === 5 ? r.time + ':00' : r.time }];
         const notLeft = r.type === 'not_left';
@@ -2466,7 +2591,8 @@
         return this._update();
       }
       if (act === 'fl-copy' && f) {
-        try { await navigator.clipboard.writeText(f.url); f.copied = true; } catch (e) { /* long-press the box to copy instead */ }
+        f.copied = await copyText(f.url);
+        f.copyFailed = !f.copied;
         return this._showForm();
       }
       if (act === 'fl-share' && f) {
@@ -2976,7 +3102,11 @@
       const stop = this._confirm === 'fms:' + m.id;
       if (!f || !f.set) {
         if ((m.source_kind || 'owntracks') !== 'owntracks') return '';
-        return `<button class="btn small ghost" data-act="fm-link" data-mode="backup" data-id="${esc(m.id)}">${f && f.link_pending ? tr('New Find My link') : tr('Add Find My backup')}</button>`;
+        // A link that was never used can be cancelled (it used to wait out its 24 hours).
+        const cancel = f && f.link_pending ? `<button class="btn small ghost danger" data-act="fm-stop" data-id="${esc(m.id)}">${stop ? tr('Tap again') : tr('Cancel Find My link')}</button>` : '';
+        // Find My only locates iPhones: no backup offer for a phone that told us it's Android.
+        if (m.platform === 'android') return cancel;
+        return `<button class="btn small ghost" data-act="fm-link" data-mode="backup" data-id="${esc(m.id)}">${f && f.link_pending ? tr('New Find My link') : tr('Add Find My backup')}</button>${cancel}`;
       }
       return `${f.state === 'reauth' ? `<button class="btn small" data-act="fm-link" data-mode="${f.only ? 'only' : 'backup'}" data-id="${esc(m.id)}">${tr('Reconnect Find My')}</button>` : ''}
         <button class="btn small ghost danger" data-act="fm-stop" data-id="${esc(m.id)}">${stop ? tr('Tap again') : tr('Stop Find My')}</button>`;
@@ -2989,7 +3119,7 @@
         <div class="fh"><ha-icon icon="mdi:apple"></ha-icon> ${tr('Find My link for {name}', { name: esc(f.name) })}</div>
         <div class="sub">${tr("Send this to {name}'s iPhone. They open it and sign in to their own Apple Account; you never see their password. It works once and expires {when}.", { name: esc(first), when: esc(exp) })}</div>
         <input class="in" readonly value="${esc(f.url)}">
-        ${f.copied ? `<div class="sub">${tr('Copied.')}</div>` : ''}
+        ${f.copied ? `<div class="sub">${tr('Copied.')}</div>` : f.copyFailed ? `<div class="msg">${tr("Couldn't copy it here. Press and hold the link above to copy it, or use Share.")}</div>` : ''}
         <div class="row">${navigator.share ? `<button class="btn" data-act="fl-share">${tr('Share…')}</button>` : ''}<button class="btn ghost" data-act="fl-copy">${tr('Copy link')}</button></div>
         <div class="row"><button class="btn ghost" data-act="cancel">${tr('Done')}</button></div>
       </div>`;
@@ -3059,7 +3189,7 @@
         <div class="fh">${tr('Setup link for {name}', { name: esc(f.name) })}</div>
         <div class="sub">${tr("Send this to {name}'s phone. They open it, install OwnTracks, and tap Connect. It works once and expires {when}.", { name: esc(first), when: esc(exp) })}</div>
         <input class="in" readonly value="${esc(f.url)}">
-        ${f.copied ? `<div class="sub">${tr('Copied.')}</div>` : ''}
+        ${f.copied ? `<div class="sub">${tr('Copied.')}</div>` : f.copyFailed ? `<div class="msg">${tr("Couldn't copy it here. Press and hold the link above to copy it, or use Share.")}</div>` : ''}
         <div class="row">${navigator.share ? `<button class="btn" data-act="fl-share">${tr('Share…')}</button>` : ''}<button class="btn ghost" data-act="fl-copy">${tr('Copy link')}</button></div>
         <div class="row"><button class="btn ghost" data-act="cancel">${tr('Done')}</button></div>
       </div>`;
@@ -3218,7 +3348,7 @@
       };
       const since = new Date(wk.start * 1000).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
       html += `<div class="tphead"><div class="av sm">${esc(name.slice(0, 1))}</div><div><div class="nm">${esc(name)}'s driving</div>
-        <div class="sub">${T.miles.toFixed(1)} mi · Top speed ${T.top_mph} mph</div></div></div>
+        <div class="sub">${dist(T.miles)} · ${esc(tr('Top speed'))} ${spd(T.top_mph)} ${spdU()}</div></div></div>
         <div class="dweek"><button class="btn small ghost" data-act="drv-week" data-d="-1" ${d.w === 0 ? 'disabled' : ''}><ha-icon icon="mdi:chevron-left"></ha-icon></button>
           <div><b>${esc(wkLabel(wk, d.w))}</b><div class="sub">${d.w === weeks.length - 1 ? 'Since ' + esc(since) : esc(since) + ' week'}</div></div>
           <button class="btn small ghost" data-act="drv-week" data-d="1" ${d.w === weeks.length - 1 ? 'disabled' : ''}><ha-icon icon="mdi:chevron-right"></ha-icon></button></div>`;
@@ -3244,15 +3374,24 @@
         return 'Somewhere';
       };
       const badge = { speeding: ['mdi:speedometer', 'speeding'], hard_brake: ['mdi:car-brake-alert', 'hard brake'], rapid_accel: ['mdi:rocket-launch', 'rapid accel'] };
-      for (const dr of [...wk.drives].reverse()) {
+      // A tile other than "All drives" also filters the list: only drives with that kind of event.
+      const want = d.k !== 'drives' ? d.k : null;
+      const list = [...wk.drives].reverse().filter((dr) => !want || ((dr.events || {})[want] || 0) > 0);
+      if (want) {
+        const what = { speeding: tr('speeding'), hard_brake: tr('hard braking'), rapid_accel: tr('rapid acceleration') }[want];
+        html += `<div class="dfilter"><span>${list.length
+          ? esc(tr(list.length === 1 ? 'Showing the 1 drive with {what}' : 'Showing the {n} drives with {what}', { n: list.length, what }))
+          : esc(tr('No drives with {what} this week.', { what }))}</span><button class="btn small ghost" data-act="drv-metric" data-k="drives">${tr('Show all drives')}</button></div>`;
+      }
+      for (const dr of list) {
         const dl = dayLabel(dr.t0 * 1000);
         if (dl !== day) { day = dl; html += `<div class="sec">${esc(dl)}</div>`; }
-        const ev = Object.entries(dr.events || {}).filter(([, n]) => n).map(([k, n]) => `<span class="chip bad"><ha-icon icon="${badge[k][0]}"></ha-icon>${n} ${badge[k][1]}</span>`).join('');
+        const ev = Object.entries(dr.events || {}).filter(([, n]) => n).map(([k, n]) => `<span class="chip bad ${k === want ? 'hl' : ''}"><ha-icon icon="${badge[k][0]}"></ha-icon>${n} ${badge[k][1]}</span>`).join('');
         const peak = wk.events.filter((e) => e.kind === 'speeding' && e.tst >= dr.t0 - 30 && e.tst <= dr.t1 + 5).map((e) => e.peak_mph);
         const on = this._drvSel && this._drvSel.t0 === dr.t0;
         html += `<button class="trip drv ${on ? 'sel' : ''}" data-act="drv-trip" data-t0="${dr.t0}"><div class="tt"><span>${fmtTime(dr.t0 * 1000)} – ${fmtTime(dr.t1 * 1000)}</span><span class="go"><ha-icon icon="mdi:map-search-outline"></ha-icon>${on ? (this._drvSel.loading ? tr('Loading…') : tr('On the map')) : tr('See on map')}</span></div>
           <div class="route"><span>${esc(place(dr.from_place, dr.from))}</span><ha-icon icon="mdi:arrow-right"></ha-icon><span>${esc(place(dr.to_place, dr.to))}</span></div>
-          <div class="chips"><span class="chip"><ha-icon icon="mdi:map-marker-distance"></ha-icon>${dr.miles.toFixed(1)} mi</span><span class="chip"><ha-icon icon="mdi:timer-outline"></ha-icon>${fmtDur(dr.minutes * 60e3)}</span><span class="chip ${peak.length ? 'bad' : ''}"><ha-icon icon="mdi:speedometer"></ha-icon>top ${dr.top_mph} mph</span>${ev}</div>${on && !this._drvSel.loading && this._drvSel.events.length ? `<div class="sub" style="margin-top:8px">${tr('Tap a marker on the map to see what happened there.')}</div>` : ''}${on && !this._drvSel.loading && this._drvSel.err ? `<div class="sub" style="margin-top:8px">${esc(tr("Couldn't load this drive: {err}", { err: this._drvSel.err }))}</div>` : ''}</button>`;
+          <div class="chips"><span class="chip"><ha-icon icon="mdi:map-marker-distance"></ha-icon>${dist(dr.miles)}</span><span class="chip"><ha-icon icon="mdi:timer-outline"></ha-icon>${fmtDur(dr.minutes * 60e3)}</span><span class="chip ${peak.length ? 'bad' : ''}"><ha-icon icon="mdi:speedometer"></ha-icon>${esc(tr('top {speed}', { speed: spd(dr.top_mph) + ' ' + spdU() }))}</span>${ev}</div>${on && !this._drvSel.loading && this._drvSel.events.length ? `<div class="sub" style="margin-top:8px">${tr('Tap a marker on the map to see what happened there.')}</div>` : ''}${on && !this._drvSel.loading && this._drvSel.err ? `<div class="sub" style="margin-top:8px">${esc(tr("Couldn't load this drive: {err}", { err: this._drvSel.err }))}</div>` : ''}</button>`;
       }
       return html;
     }
@@ -3264,14 +3403,16 @@
       const trk = this._trk(pid);
       const st = (trk && h.states[trk]) || s;
       let mph = null;
-      const sms = speedMs(h, trk || pid);
+      const sms = this._speedNowMs(pid);
       if (sms != null) mph = sms * 2.23694;
       const fresh = Date.now() - new Date(seenAt(st)).getTime() < 5 * 60e3;
       const rec = this._hist[pid];
       const live = rec && rec.trips ? rec.trips.find((t) => t.live) : null;
-      const now = fresh ? this._moveNow(pid, live) : null;
+      const mo = this._motion(pid);   // holds through stop-and-go traffic, also while the phone is quiet in a queue
+      const now = mo === 'drive_stopped' ? 'drive' : fresh ? this._moveNow(pid, live) : null;
       const moving = now === 'drive' || now === 'walk';
-      const modeK = moving ? now : 'stop';
+      const modeK = mo === 'drive_stopped' ? 'drive_stopped' : moving ? now : 'stop';
+      if (mo === 'drive_stopped') mph = 0;
       const mode = tr({ drive: 'Driving', walk: 'Walking', stop: 'Stopped', drive_stopped: 'Driving (stopped)' }[modeK]);
       const icon = modeK.startsWith('drive') ? 'mdi:car' : modeK === 'walk' ? 'mdi:walk' : 'mdi:map-marker';
       const lat = +a.latitude, lon = +a.longitude;
@@ -3308,18 +3449,61 @@
 
     // How someone is moving right now, from the phone's own latest speed. The people list, the pins and the
     // live view all use this, so they always agree. null when the tracker gives no speed.
-    _moveNow(pid, t) {
+    // Current speed in m/s: the tracker's own speed where it's known to be m/s (Family Locator, the Home
+    // Assistant app), otherwise worked out from its last two positions, so other trackers (Traccar, GPS
+    // Logger, a car...) don't sit at 0 and "Stopped" while they drive (#47).
+    _speedNowMs(pid) {
+      const h = this._hass, trk = this._trk(pid);
+      const v = speedMs(h, trk || pid);
+      if (v != null) return v;
+      const st = (trk && h.states[trk]) || h.states[pid];
+      if (!st || st.attributes.latitude == null) return null;
+      const p = { t: new Date(st.last_updated).getTime(), lat: +st.attributes.latitude, lon: +st.attributes.longitude };
+      const all = this._posBuf || (this._posBuf = {});
+      const buf = all[pid] || (all[pid] = []);
+      const q = buf[buf.length - 1];
+      if (!q || (p.t > q.t && (q.lat !== p.lat || q.lon !== p.lon))) { buf.push(p); if (buf.length > 4) buf.shift(); }
+      let a, b;
+      if (buf.length >= 2) { a = buf[buf.length - 2]; b = buf[buf.length - 1]; }
+      else {
+        const ps = this._hist[pid] && this._hist[pid].pts;
+        if (ps && ps.length >= 2) { a = ps[ps.length - 2]; b = ps[ps.length - 1]; }
+      }
+      if (!a || !b) return null;
+      if (Date.now() - b.t > 3 * 60e3) return 0;      // no new position for 3 minutes: not moving
+      const dt = (b.t - a.t) / 1000;
+      if (dt < 3 || dt > 300) return null;
+      return (mi(a, b) * 1609.344) / dt;
+    }
+
+    // drive, drive_stopped, walk or stop right now, with stop-and-go traffic kept as driving.
+    // Family Locator's tracker carries the server's answer (movement.py); other trackers are worked out
+    // here from their recent points with the same rules.
+    _motion(pid) {
       const h = this._hass, trk = this._trk(pid);
       const st = (trk && h.states[trk]) || h.states[pid];
+      if (!st) return null;
+      const age = (Date.now() - new Date(seenAt(st)).getTime()) / 1000;
+      const m = st.attributes.motion;
+      if (st.attributes.member_id && m !== undefined) {
+        if (m === 'drive' || m === 'drive_stopped') return age > MV.HOLD_ROAD ? 'stop' : m === 'drive' && age > 120 ? 'drive_stopped' : m;
+        if (m === 'walk') return age > 300 ? 'stop' : 'walk';
+        return m || null;
+      }
+      this._speedNowMs(pid);   // keeps this person's recent positions (_posBuf) up to date
+      const now = Date.now(), from = now - 20 * 60e3;
+      const hist = ((this._hist[pid] && this._hist[pid].pts) || []).filter((p) => p.t >= from);
+      const live = ((this._posBuf && this._posBuf[pid]) || []).filter((p) => p.t >= from && (!hist.length || p.t > hist[hist.length - 1].t));
+      const pts = hist.concat(live.map((p) => ({ t: p.t, lat: p.lat, lon: p.lon, spd: null })));
       const sms = speedMs(h, trk || pid);
-      if (!st || sms == null) return null;
-      if (Date.now() - new Date(seenAt(st)).getTime() > 5 * 60e3) return null;
-      const mph = sms * 2.23694;
-      const drivingTrip = !!(t && t.maxMph >= 15);
-      if (mph >= 10) return 'drive';
-      if (mph >= 6 && drivingTrip) return 'drive';     // slow traffic, still in the car
-      if (mph >= 1.5) return 'walk';                    // walking pace, even right after a drive
-      return 'stop';
+      if (pts.length && sms != null) pts[pts.length - 1] = { ...pts[pts.length - 1], spd: sms };
+      return motionNow(pts, now);
+    }
+
+    _moveNow(pid, t) {
+      const m = this._motion(pid);
+      if (m == null) return null;
+      return m === 'drive_stopped' ? 'drive' : m;
     }
 
     _moveLabel(pid, t, noStopped) {
@@ -3333,6 +3517,8 @@
       let mph = null;
       const sms = st ? speedMs(this._hass, trk) : null;
       if (sms != null && Date.now() - new Date(seenAt(st)).getTime() < 5 * 60e3) mph = sms * 2.23694;
+      const mo = this._motion(pid);
+      if (mo === 'drive_stopped') return 'drive_stopped';
       const now = this._moveNow(pid, t);
       if (now === 'drive' || now === 'walk') return now;
       const drivingTrip = t.maxMph >= 15;
