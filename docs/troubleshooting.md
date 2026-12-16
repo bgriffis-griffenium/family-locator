@@ -16,8 +16,9 @@ Find your problem below. Each answer starts with the most likely fix. If nothing
 ## Installing
 
 ### Family Locator isn't in the list when I add an integration
-Install it first: **Settings → Marketplace** (HACS on Home Assistant 2026.10 and older), search for
-**Family Locator**, install it, then **restart Home Assistant**. After the restart, go to
+Install it first. On Home Assistant 2026.11 and newer: **Settings → Marketplace → Add from link**, enter
+`hurrell87/family-locator` (connect GitHub if it asks), install it, then **restart Home Assistant**. On 2026.10 and
+older, add it to HACS as a custom repository (see the [README](../README.md#install)). After the restart, go to
 **Settings → Devices & services → Add integration → Family Locator**.
 
 ### "Family Locator needs your Home Assistant to be reachable from outside your home"
@@ -205,6 +206,12 @@ sign in again.
 After 5 wrong passwords or codes the link stops working, to keep your account safe. In **Phones**, tap the
 person, then **Add Find My backup** (or **Reconnect Find My**) for a new link.
 
+### Find My keeps signing out (every day or so)
+Apple now ends a sign-in that has no password behind it within hours. Since 0.8.1 the Find My link has a **Keep me
+signed in** box: in **Phones**, tap the person, **Reconnect Find My**, send the link, and have them tick it. Family
+Locator then signs back in by itself; a code is only needed again about every two months. Their row shows
+"stays signed in" when it's on.
+
 ### Their row says "Apple sign-in expired"
 Since 0.7.4 Family Locator renews Apple's sign-in by itself: the short web session Apple gives out runs out within
 about a day, and it's renewed from the "keep me signed in" token without a password or code. It also retries every
@@ -299,3 +306,9 @@ For more detail, turn on debug logging for a while: **Settings → Devices & ser
 Enable debug logging**, reproduce the problem, then turn it off again and the log file downloads.
 
 **Please remove locations, addresses and setup links before posting.**
+
+### The map didn't change after an update
+Your phone or browser may still be using the copy of the map it saved before the update. In the Home Assistant app:
+**Settings → Companion app → Debugging → Reset frontend cache**, then reopen the app (or swipe the app closed and open
+it again). In a computer browser, press **Ctrl+Shift+R** (Cmd+Shift+R on a Mac). Wall displays: reload the page or
+restart the display.

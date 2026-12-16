@@ -1,4 +1,4 @@
-// Family Locator card v2.16.9  https://github.com/hurrell87/family-locator
+// Family Locator card v2.18.2  https://github.com/hurrell87/family-locator
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
@@ -18,8 +18,17 @@
   const GUIDE_URL = 'https://github.com/hurrell87/family-locator/blob/main/docs/troubleshooting.md';
   const ISSUES_URL = 'https://github.com/hurrell87/family-locator/issues';
   const RELEASES_URL = 'https://github.com/hurrell87/family-locator/releases';
-  const NEW_VERSION = '0.7.7';
+  const NEW_VERSION = '0.8.3';
   const NEW_IN = [
+    'Holiday decorations from December 1 to 26: Christmas lights, Santa hats, and a sleigh for whoever is driving. Turn them off in Settings.',
+    'Find My can stay signed in: tick Keep me signed in on the Find My link, and Apple no longer signs it out every day.',
+    'Play back a trip or a drive: a dot moves along the route with the time and speed, at 10× to 120×.',
+    'Edit saved places and alerts instead of deleting and making them again.',
+    'Give a saved place its own address, shown when someone is there instead of the one looked up from the map.',
+    'When a new version is out, admins see it at the top of the map with an Update button.',
+    'The overview map zooms and pans by itself to keep everyone in view (card option auto_zoom).',
+    'Compact layout without the title bar (card option hide_header).',
+    'Tapping a crash alert or a Find My notice opens the Family Locator map.',
     'Stop-and-go traffic stays Driving instead of flipping between Driving, Walking and Stopped.',
     'iPhones on Find My stay signed in: Apple\u2019s sign-in is renewed by itself instead of asking for a new link every day or two.',
     'In a driving report, tapping Speeding, Hard braking or Rapid accel now lists only the drives that had them.',
@@ -47,8 +56,14 @@
     ['Speeds are in the wrong units', '⋮ → Settings → Units. Automatic follows your Home Assistant; you can pick miles or kilometres just for you.'],
     ['The card looks old after an update', 'Refresh the page. In the phone app: Settings → Companion app → Reset frontend cache.'],
     ['iPhone shows "URI or file configuration not allowed"', 'In OwnTracks tap ⓘ → Settings → Remote Control, turn on Allow external configuration, then open the setup link again.'],
+    ['Still "not allowed" after turning it on', 'Newer OwnTracks for iPhone (26.2.3 and later) turns Allow external configuration off again after an update. Check it is still on, also turn on Remote configuration if you see it, then open the setup link again.'],
   ];
   const FIXED = [
+    ['0.8.3', ['The one-time holiday note sometimes didn\u2019t appear, or was hidden inside swipeable dashboards.']],
+    ['0.8.1', ['Find My signed out every day or so, needing a new link each time.']],
+    ['0.8.0', ['The address shown at a saved place could be a neighbor’s house number.', 'Saved places and alerts couldn’t be changed without deleting them.']],
+    ['0.7.9', ['A moment of unknown speed counted as hard braking.', 'Two short bursts over the speeding speed counted as sustained speeding.', 'Long history ranges left out the newest points.']],
+    ['0.7.8', ['A public address set in Configure was ignored when Home Assistant Cloud was on.', 'People without a Home Assistant login couldn\u2019t be picked when making an alert for several people.', 'The Find My "sign in again" notice kept repeating.']],
     ['0.7.7', ['In stop-and-go traffic the status kept switching between Driving, Walking and Stopped.']],
     ['0.7.6', ['Setup stopped with "needs to be reachable from outside your home" for Cloudflare Tunnel users.', 'iPhones signed in to the Home Assistant app showed "no phone" when making an alert.', 'Other trackers showed 0 and Stopped while driving.', 'Driving reports showed miles and mph for km/h users.']],
     ['0.7.5', ['Alerts for several people failed on a test run.', 'Copy link did nothing on http or in the Home Assistant app.']],
@@ -276,8 +291,29 @@
     return e && e.platform === 'mobile_app' ? v : null;
   };
   // Personal settings, per Home Assistant login (the ⋮ menu → Settings). 'auto' = follow Home Assistant / the card.
-  const PREF_DEFAULT = { units: 'auto', allMove: false, cDrive: '#4fd1ff', cWalk: '#ffffff', open: 'everyone', map: 'auto', clock: 'auto', lang: 'auto' };
+  const PREF_DEFAULT = { units: 'auto', allMove: false, cDrive: '#4fd1ff', cWalk: '#ffffff', open: 'everyone', map: 'auto', clock: 'auto', lang: 'auto', holiday: true, holidayIntro: false };
   const PREF = Object.assign({}, PREF_DEFAULT);
+  // Holiday decorations: December 1 to 26, every year, by the phone's own date. Nothing to release or undo.
+  const HOLIDAY_SEASON = (d = new Date()) => d.getMonth() === 11 && d.getDate() <= 26;
+  const XMAS_COLORS = ['#ff3b3b', '#ffd23f', '#3bdc6b', '#4fb3ff', '#ff7ad9'];
+  const SLEIGH_SVG = '<svg class="sleigh" viewBox="0 0 64 64" aria-hidden="true"><path d="M8 40h40c6 0 10-6 10-12" fill="none" stroke="#ffd23f" stroke-width="4" stroke-linecap="round"/><path d="M12 22h26c4 0 6 3 6 6v6c0 3-2 5-5 5H17c-3 0-5-2-5-5z" fill="#fff"/><path d="M14 24h24c3 0 4 2 4 5v4c0 2-1 3-3 3H18c-2 0-4-1-4-3z" fill="#e0283f"/><path d="M8 18c4 0 6 3 6 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><rect x="30" y="12" width="10" height="11" rx="2" fill="#3bdc6b"/><rect x="34" y="12" width="2" height="11" fill="#ffd23f"/><rect x="22" y="15" width="8" height="8" rx="2" fill="#4fb3ff"/><rect x="22" y="18" width="8" height="2" fill="#ffd23f"/><path d="M20 39v5M40 39v5" stroke="#ffd23f" stroke-width="3"/></svg>';
+  const HAT_SVG = '<svg class="hat" viewBox="0 0 40 30" aria-hidden="true"><path d="M4 24 C10 6, 24 0, 34 10 L26 24 Z" fill="#e0283f"/><rect x="2" y="21" width="28" height="7" rx="3.5" fill="#fff"/><circle cx="35" cy="10" r="4.5" fill="#fff"/></svg>';
+  // A string of lights for one edge of the map, drawn as an SVG that stretches to fit.
+  function lightString(horizontal, n, shift) {
+    const W = horizontal ? 1000 : 34, H = horizontal ? 34 : 1000, step = (horizontal ? W : H) / n;
+    let wire = '', bulbs = '';
+    for (let i = 0; i < n; i++) {
+      const a = i * step, m = a + step / 2, col = XMAS_COLORS[(i + shift) % XMAS_COLORS.length], delay = ((i * 0.61 + shift) % 2.4).toFixed(2);
+      if (horizontal) {
+        wire += (i ? '' : `M0,6`) + ` Q${m},20 ${a + step},6`;
+        bulbs += `<g class="bulb" style="animation-delay:-${delay}s"><rect x="${m - 2.5}" y="15" width="5" height="4" rx="1" fill="#2d3b2d"/><ellipse cx="${m}" cy="25" rx="9" ry="12" fill="${col}" opacity=".28"/><ellipse cx="${m}" cy="25" rx="4.6" ry="7" fill="${col}"/></g>`;
+      } else {
+        wire += (i ? '' : `M6,0`) + ` Q20,${m} 6,${a + step}`;
+        bulbs += `<g class="bulb" style="animation-delay:-${delay}s"><rect x="15" y="${m - 2.5}" width="4" height="5" rx="1" fill="#2d3b2d"/><ellipse cx="25" cy="${m}" rx="12" ry="9" fill="${col}" opacity=".28"/><ellipse cx="25" cy="${m}" rx="7" ry="4.6" fill="${col}"/></g>`;
+      }
+    }
+    return `<svg width="100%" height="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${wire}" fill="none" stroke="#1f3a24" stroke-width="2.2" vector-effect="non-scaling-stroke"/>${bulbs}</svg>`;
+  }
   const H12 = () => (PREF.clock === '12' ? true : PREF.clock === '24' ? false : undefined);
   const fmtTime = (x) => new Date(x).toLocaleTimeString(LOC(), { hour: 'numeric', minute: '2-digit', hour12: H12() });
   // Units follow Home Assistant's unit system (metric: km/h and km), or the card's `units:` option.
@@ -285,6 +321,7 @@
   const KM = 1.609344;
   const spd = (mph) => Math.round(U.metric ? mph * KM : mph);
   const spdU = () => (U.metric ? 'km/h' : 'mph');
+  const PLAY_RATES = [10, 30, 60, 120];
   const distNum = (mi) => (U.metric ? mi * KM : mi);
   const dist = (mi) => { const v = distNum(mi); return (v < 10 ? v.toFixed(1) : String(Math.round(v))) + (U.metric ? ' km' : ' mi'); };
   const short = (ms) => {
@@ -658,6 +695,12 @@
   .wrap{height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;padding:14px 16px 30px;color:#e8f4ff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     background:radial-gradient(1200px 600px at 85% -10%,rgba(40,120,200,.28),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(120,60,220,.22),transparent 60%),#070d18}
   header{display:flex;align-items:center;gap:10px;position:relative}
+  .wrap.compact-header,.wrap.mobile.compact-header{position:relative;padding-top:0}
+  .compact-header header{position:absolute;top:106px;left:8px;right:8px;justify-content:center;z-index:5;pointer-events:none}
+  .compact-header .people-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;letter-spacing:normal}
+  .compact-header .people-heading .hours{margin-left:auto}
+  .compact-header header>*{pointer-events:auto}
+  .compact-header header .back,.compact-header header .ttl{display:none}
   .more{all:unset;cursor:pointer;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#9fd8ff;flex:0 0 auto;-webkit-tap-highlight-color:transparent}
   .more:hover,.more.on{background:rgba(79,209,255,.12)}
   .menu{display:none;position:absolute;right:0;top:52px;z-index:30;min-width:230px;background:rgba(10,20,36,.97);border:1px solid rgba(79,209,255,.35);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.5);overflow:hidden}
@@ -708,6 +751,34 @@
   .map>*{--ha-card-border-radius:0;--ha-card-border-width:0;--ha-card-box-shadow:none}
   .modes{position:absolute;top:10px;right:10px;z-index:3}
   .recenter{all:unset;position:absolute;top:58px;right:10px;z-index:3;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;cursor:pointer;background:rgba(8,18,32,.75);border:1px solid rgba(79,209,255,.3);color:#4fd1ff;backdrop-filter:blur(8px)}
+  .xmas{display:none}
+  .wrap.holiday .xmas{display:block}
+  .xmas .xl{position:absolute;z-index:3;pointer-events:none}
+  .xmas .xl.top{top:-6px;left:0;right:0;height:34px}
+  .xmas .xl.bot{bottom:-8px;left:0;right:0;height:34px;transform:scaleY(-1)}
+  .xmas .xl.lft{left:-6px;top:0;bottom:0;width:34px}
+  .xmas .xl.rgt{right:-6px;top:0;bottom:0;width:34px;transform:scaleX(-1)}
+  .xmas .bulb{animation:fltw 2.4s ease-in-out infinite}
+  @keyframes fltw{0%,100%{opacity:1}50%{opacity:.45}}
+  @media (prefers-reduced-motion: reduce){.xmas .bulb{animation:none}}
+  .wrap.holiday .maplibregl-ctrl-top-left{margin:16px 0 0 16px}
+  .wrap.holiday .maplibregl-ctrl-bottom-right,.wrap.holiday .maplibregl-ctrl-bottom-left{margin:0 16px 14px}
+  .wrap.holiday .modes{top:20px;right:20px}
+  .wrap.holiday .recenter{top:68px;right:20px}
+  .pm .pav.sleighing{background:#b3122e}
+  .pm .pav .sleigh{width:32px;height:32px}
+  .pm .hat{position:absolute;left:20px;top:-15px;width:28px;height:21px;transform:rotate(20deg);pointer-events:none;z-index:2}
+  .xmasline{margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,rgba(179,18,46,.25),rgba(22,128,60,.25));border:1px solid rgba(255,255,255,.12);font-size:13px;display:flex;align-items:center;gap:8px}
+  .xmasline .lnk{all:unset;margin-left:auto;font-size:12px;color:#9fb3c8;text-decoration:underline;cursor:pointer}
+  .playbar{position:absolute;left:10px;bottom:10px;z-index:4;display:none;align-items:center;gap:8px;padding:6px 10px;border-radius:14px;background:rgba(8,18,32,.88);border:1px solid rgba(79,209,255,.45);backdrop-filter:blur(10px);max-width:calc(100% - 20px);box-sizing:border-box}
+  .playbar.show{display:flex}
+  .playbar button{all:unset;cursor:pointer;color:#4fd1ff;display:grid;place-items:center}
+  .playbar .pp{width:32px;height:32px;border-radius:50%;background:rgba(79,209,255,.15)}
+  .playbar input[type=range]{flex:1;min-width:70px;width:140px;accent-color:#4fd1ff}
+  .playbar .pt{font-size:12px;color:#c5d6e6;white-space:nowrap;min-width:64px}
+  .playbar .rate{font-size:12px;font-weight:600;padding:3px 7px;border-radius:8px;border:1px solid rgba(79,209,255,.35)}
+  .playdot{width:18px;height:18px;border-radius:50%;background:#4fd1ff;border:3px solid #fff;box-shadow:0 0 0 5px rgba(79,209,255,.3),0 2px 8px rgba(0,0,0,.6);position:relative}
+  .playdot span{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:600;padding:3px 8px;border-radius:8px;background:rgba(8,18,32,.92);border:1px solid rgba(79,209,255,.45);color:#fff}
   .mapnote{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:4;display:none;padding:8px 14px;border-radius:12px;background:rgba(8,18,32,.88);border:1px solid rgba(79,209,255,.4);font-size:13px;max-width:85%;text-align:center}
   .mapnote.show{display:block}
   .tripcard{position:absolute;left:10px;right:10px;bottom:10px;z-index:4;display:none;padding:12px 14px;border-radius:16px;background:rgba(8,18,32,.88);border:1px solid rgba(79,209,255,.45);backdrop-filter:blur(10px);box-shadow:0 0 20px rgba(0,0,0,.4)}
@@ -876,6 +947,10 @@
   .evm.on{transform:scale(1.25)}
   .evpop{position:absolute;transform:translate(-50%,calc(-100% - 22px));background:#0f1726;color:#e9f1ff;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.35;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.55);pointer-events:none;z-index:5}
   .evpop b{display:block;font-size:14px;margin-bottom:2px}.evpop b.r{color:#ff6b75}.evpop b.o{color:#fbbf24}
+  .updbar{display:flex;align-items:center;gap:10px;margin:2px 0 12px;padding:10px 12px;border-radius:14px;background:linear-gradient(90deg,rgba(79,209,255,.16),rgba(86,240,168,.12));border:1px solid rgba(79,209,255,.35)}
+  .updbar ha-icon{color:#4fd1ff;--mdc-icon-size:26px;flex:none}
+  .updbar .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
+  .updbar .t b{font-size:14px}.updbar .t span{opacity:.8}.updbar .lnk{background:none;border:0;padding:0;font:inherit;color:#4fd1ff;text-decoration:underline;cursor:pointer}
   .dfilter{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 2px;padding:10px 12px;border-radius:12px;background:rgba(79,209,255,.08);border:1px solid rgba(79,209,255,.25);font-size:13px;color:#cfe9ff}
   .chip.bad.hl{box-shadow:0 0 0 2px #ff6b75 inset;color:#fff}
   .trip.drv{cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit}
@@ -907,6 +982,8 @@
   class PeopleMapCard extends HTMLElement {
     setConfig(c) {
       this._config = Object.assign({ hours: 24 }, c || {});
+      this._root?.querySelector('.wrap')?.classList.toggle('compact-header', this._config.hide_header === true);
+      this._placeHours();
       this._hours = Number(this._config.hours) || 24;
       let m = null;
       try { m = localStorage.getItem('familyLocator.mode'); } catch (e) { m = null; }
@@ -922,13 +999,14 @@
       this._hidden = [];      // people an admin hid from the map (from Family Locator)
       this._meReady = false;
       this._followTrail = false;
+      this._resetFrame();
       this._sig = '';
     }
     set hass(h) {
       if (!this._prefAsked && h.callWS) {
         this._prefAsked = true;
         h.callWS({ type: 'frontend/get_user_data', key: 'family_locator' })
-          .then((r) => { Object.assign(PREF, (r && r.value) || {}); this._prefsLoaded(); })
+          .then((r) => { Object.assign(PREF, (r && r.value) || {}); this._prefsOk = true; this._prefsLoaded(); })
           .catch(() => this._prefsLoaded());
       }
       const u = PREF.units !== 'auto' ? PREF.units : this._config.units;
@@ -964,7 +1042,10 @@
       this._tick = setInterval(() => { if (this._vis === false) return; this._sig = ''; this._update(); }, 30000);
       if (this._mapObj) setTimeout(() => this._mapObj.resize(), 150);
     }
-    disconnectedCallback() { clearInterval(this._tick); }
+    disconnectedCallback() {
+      this._playStop(true);
+      clearTimeout(this._frameTimer);
+      this._frameTimer = null; clearInterval(this._tick); }
 
     _init() {
       this._root = this.attachShadow({ mode: 'open' });
@@ -972,7 +1053,7 @@
       const mobile = this._stacked();
       const modes = [['map', 'mdi:map', tr('Map')], ['sat', 'mdi:satellite-variant', tr('Satellite')], ['3d', 'mdi:city-variant-outline', tr('3D')]];
       this._root.innerHTML = `<link rel="stylesheet" href="${ML_CSS}"><style>${PM_CSS}</style>
-        <div class="wrap ${mobile ? 'mobile' : ''} ${this._lite() ? 'lite' : ''} ${this._config.map_only ? 'maponly' : ''}">
+        <div class="wrap ${mobile ? 'mobile' : ''} ${this._lite() ? 'lite' : ''} ${this._config.map_only ? 'maponly' : ''} ${this._config.hide_header === true ? 'compact-header' : ''}">
           <header>
             <button class="back" title="${tr('Back')}"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
             <div class="ttl"><ha-icon icon="mdi:radar"></ha-icon><span class="ttlt">${esc(this._config.title || tr('Family Locator'))}</span></div>
@@ -986,7 +1067,9 @@
               <div class="seg modes">${modes.map(([v, i, l]) => `<button data-m="${v}"><ha-icon icon="${i}"></ha-icon><span>${l}</span></button>`).join('')}</div>
               <button class="recenter" title="${tr('Re-center')}"><ha-icon icon="mdi:crosshairs-gps"></ha-icon></button>
               <div class="crosshair"></div>
+              <div class="xmas"><div class="xl top">${lightString(true, 14, 0)}</div><div class="xl bot">${lightString(true, 14, 3)}</div><div class="xl lft">${lightString(false, 16, 2)}</div><div class="xl rgt">${lightString(false, 16, 4)}</div></div>
               <div class="tripcard"></div>
+              <div class="playbar"></div>
               <div class="mapnote"></div>
             </div>
             <div class="side"></div>
@@ -1006,7 +1089,10 @@
         this._refresh(true);
       }));
       r.querySelectorAll('.modes button').forEach((b) => b.addEventListener('click', () => this._setMode(b.dataset.m)));
-      r.querySelector('.recenter').addEventListener('click', () => this._draw(true));
+      r.querySelector('.recenter').addEventListener('click', () => {
+        if (!this._person && !this._trip) this._resetFrame();
+        this._draw(true);
+      });
       r.querySelector('.more').addEventListener('click', (e) => { e.stopPropagation(); this._toggleMenu(); });
       r.querySelector('.menu').addEventListener('click', (e) => {
         const b = e.target.closest('[data-panel]');
@@ -1025,7 +1111,125 @@
         if (this._trip != null || this._followTrail || !this._tapFollows()) this._backToPerson();
         else this._toEveryone();
       });
+      const pb = r.querySelector('.playbar');
+      pb.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b || !this._play) return;
+        if (b.dataset.pa === 'pp') return this._play.playing ? this._playPause() : this._playGo();
+        if (b.dataset.pa === 'rate') {
+          const i = PLAY_RATES.indexOf(this._play.rate);
+          this._play.rate = PLAY_RATES[(i + 1) % PLAY_RATES.length];
+          try { localStorage.setItem('fl.play.rate', String(this._play.rate)); } catch (_) {}
+          this._playUi();
+        }
+      });
+      pb.addEventListener('input', (e) => {
+        if (!this._play || e.target.name !== 'seek') return;
+        const P = this._play;
+        P.pos = (+e.target.value / 1000) * P.dur;
+        this._playFrame();
+      });
       this._initMap();
+    }
+
+    /* ---------- trip playback (#64) ---------- */
+    // Called on every map draw with the trip on the map (or none). Only a new trip resets playback,
+    // so redraws while it plays don't restart it.
+    _playSync(trip) {
+      const pts = trip && !trip.live && trip.pts ? trip.pts.filter((p) => p && p.lat != null && p.t != null) : [];
+      const key = pts.length >= 2 ? trip.t0 + ':' + pts.length : null;
+      if (this._play && this._play.key === key) return;
+      this._playStop(true);
+      const pb = this._root && this._root.querySelector('.playbar');
+      if (!key) { if (pb) { pb.classList.remove('show'); pb.innerHTML = ''; } return; }
+      let rate = 30;
+      try { rate = +localStorage.getItem('fl.play.rate') || 30; } catch (_) {}
+      if (!PLAY_RATES.includes(rate)) rate = 30;
+      pts.sort((a, b) => a.t - b.t);
+      this._play = { key, pts, t0: pts[0].t, dur: Math.max(1, pts[pts.length - 1].t - pts[0].t), pos: 0, rate, playing: false, raf: null, last: 0, mark: null };
+      pb.innerHTML = `<button class="pp" data-pa="pp" title="${esc(tr('Play the trip'))}"><ha-icon icon="mdi:play"></ha-icon></button>
+        <input type="range" name="seek" min="0" max="1000" step="1" value="0" aria-label="${esc(tr('Trip position'))}">
+        <span class="pt"></span><button class="rate" data-pa="rate" title="${esc(tr('Playback speed'))}"></button>`;
+      pb.classList.add('show');
+      this._playUi();
+    }
+
+    _playUi() {
+      const P = this._play, pb = this._root.querySelector('.playbar');
+      if (!P || !pb) return;
+      const ic = pb.querySelector('.pp ha-icon');
+      if (ic) ic.setAttribute('icon', P.playing ? 'mdi:pause' : 'mdi:play');
+      pb.querySelector('.pp').title = P.playing ? tr('Pause') : tr('Play the trip');
+      pb.querySelector('.rate').textContent = P.rate + '×';
+      const s = pb.querySelector('input[name=seek]');
+      if (s && this._root.activeElement !== s) s.value = String(Math.round((P.pos / P.dur) * 1000));
+      pb.querySelector('.pt').textContent = fmtTime(P.t0 + P.pos);
+      // Sit just above the trip card (or at the bottom of the map in the driving report).
+      const tc = this._root.querySelector('.tripcard');
+      const bottom = (tc && tc.classList.contains('show') ? tc.offsetHeight + 18 : 10) + 'px';
+      if (pb.style.bottom !== bottom) pb.style.bottom = bottom;
+    }
+
+    _playGo() {
+      const P = this._play;
+      if (!P) return;
+      if (P.pos >= P.dur) P.pos = 0;
+      P.playing = true; P.last = 0;
+      const step = (now) => {
+        if (this._play !== P || !P.playing) return;
+        if (P.last) P.pos = Math.min(P.dur, P.pos + (now - P.last) * P.rate);
+        P.last = now;
+        this._playFrame();
+        if (P.pos >= P.dur) { P.playing = false; P.raf = null; this._playUi(); return; }
+        P.raf = requestAnimationFrame(step);
+      };
+      P.raf = requestAnimationFrame(step);
+      this._playUi();
+    }
+
+    _playPause() {
+      const P = this._play;
+      if (!P) return;
+      P.playing = false;
+      if (P.raf) cancelAnimationFrame(P.raf);
+      P.raf = null;
+      this._playUi();
+    }
+
+    _playStop(clear) {
+      const P = this._play;
+      if (!P) return;
+      P.playing = false;
+      if (P.raf) cancelAnimationFrame(P.raf);
+      if (P.mark) P.mark.remove();
+      if (clear) this._play = null;
+    }
+
+    // Where the person was at the current playback time, with the speed they were going.
+    _playAt(P) {
+      const t = P.t0 + P.pos, pts = P.pts;
+      let lo = 0, hi = pts.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m].t <= t) lo = m; else hi = m; }
+      const a = pts[lo], b = pts[hi], f = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0;
+      let mph = null;
+      if (a.spd != null && b.spd != null) mph = (a.spd + (b.spd - a.spd) * f) * 2.23694;
+      else if (b.t - a.t >= 3000) mph = mi(a, b) / ((b.t - a.t) / 3600e3);
+      return { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f, mph };
+    }
+
+    _playFrame() {
+      const P = this._play;
+      if (!P || !this._mapReady) return;
+      const at = this._playAt(P);
+      if (!P.mark) {
+        const el = document.createElement('div');
+        el.className = 'playdot';
+        el.style.zIndex = '5';   // above the trip's start and end pins
+        el.innerHTML = '<span></span>';
+        P.mark = new this._ml.Marker({ element: el }).setLngLat([at.lon, at.lat]).addTo(this._mapObj);
+      } else P.mark.setLngLat([at.lon, at.lat]);
+      P.mark.getElement().firstChild.textContent = fmtTime(P.t0 + P.pos) + (at.mph != null ? ' · ' + spd(at.mph) + ' ' + spdU() : '');
+      this._playUi();
     }
 
     _langReady() {
@@ -1150,6 +1354,46 @@
       if (side && (this._stacked() || window.innerWidth <= 700)) side.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    _holidayOn() {
+      const c = this._config.holiday;
+      if (c === false || c === 'off') return false;
+      return PREF.holiday !== false && (c === 'always' || HOLIDAY_SEASON());
+    }
+
+    // Once per Home Assistant login, after the update that brought the holiday look: what it is and how to turn it off.
+    // It opens on top of the whole page (not inside the card), so swiping dashboards or a small card can't hide it,
+    // and it's tried again on every refresh until the card is on screen with the settings loaded.
+    _holidayIntro() {
+      if (!this._prefsOk || PREF.holidayIntro || window.__flHolidayIntro || !this.isConnected || !this._root) return;
+      window.__flHolidayIntro = true;
+      const host = document.createElement('div');
+      host.className = 'fl-holiday-intro';
+      const sr = host.attachShadow({ mode: 'open' });
+      sr.innerHTML = `<style>
+        .bg{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+        .box{max-width:420px;width:100%;max-height:calc(100vh - 40px);overflow:auto;box-sizing:border-box;padding:22px 20px;border-radius:18px;background:#0f1b2b;border:1px solid rgba(79,209,255,.35);box-shadow:0 10px 40px rgba(0,0,0,.6);color:#e8f4ff;font-size:15px;line-height:1.5}
+        h2{margin:0 0 10px;font-size:20px}
+        ul{margin:8px 0 12px;padding-left:20px}
+        button{display:block;width:100%;margin-top:16px;padding:13px;border:0;border-radius:12px;background:#4fd1ff;color:#03121e;font:700 16px system-ui,sans-serif;cursor:pointer}
+      </style>
+      <div class="bg"><div class="box" role="dialog" aria-modal="true" aria-labelledby="t">
+        <h2 id="t">🎄 ${tr('A holiday update')}</h2>
+        <div>${tr('Every year from December 1 to December 26, Family Locator dresses up for the holidays:')}</div>
+        <ul><li>${tr('Christmas lights twinkle around the map.')}</li>
+        <li>${tr('Everyone on the map wears a Santa hat.')}</li>
+        <li>${tr("Whoever is driving turns into Santa's sleigh. Their name stays under it, so you always know who it is.")}</li>
+        <li>${tr('A Happy Holidays greeting sits above the People list.')}</li></ul>
+        <div>${tr('On December 27 everything goes back to normal by itself.')}</div>
+        <div style="margin-top:8px">${tr('Rather not have it? Tap Turn off in the holiday greeting, or turn off Holiday decorations in Settings (⋮ → Settings). You can turn it back on there any time.')}</div>
+        <button type="button">${tr('OK')}</button></div></div>`;
+      sr.querySelector('button').addEventListener('click', () => {
+        PREF.holidayIntro = true;
+        this._savePrefs();
+        host.remove();
+      });
+      document.body.appendChild(host);
+    }
+
     _savePrefs() {
       const v = {};
       for (const k of Object.keys(PREF_DEFAULT)) if (PREF[k] !== PREF_DEFAULT[k]) v[k] = PREF[k];
@@ -1159,6 +1403,7 @@
     _prefsLoaded() {
       if (this._prefsDone) return;
       this._prefsDone = true;
+      this._holidayIntro();
       if (PREF.map !== 'auto' && ['map', 'sat', '3d'].includes(PREF.map) && PREF.map !== this._mode) this._setMode(PREF.map);
       const want = this._config.focus || new URLSearchParams(location.search).get('person') || (PREF.open !== 'everyone' ? PREF.open : null);
       if (want) this._focusWanted = want.startsWith('person.') ? want : 'person.' + want;
@@ -1174,6 +1419,20 @@
       return { installed: a.installed_version, latest: a.latest_version, update: st.state === 'on', url: a.release_url, summary: a.release_summary, entity: st.entity_id };
     }
 
+    // A new Family Locator version is out: say so at the top of the map for the people who can install it
+    // (admins), with what's new and an Update button. "Later" hides it until the next version.
+    _updateBanner() {
+      if (!this._isAdmin()) return '';
+      const u = this._update_info();
+      if (!u.update || !u.latest) return '';
+      let later = null;
+      try { later = localStorage.getItem('fl.update.later'); } catch (e) { /* private mode */ }
+      if (later === u.latest) return '';
+      return `<div class="updbar"><ha-icon icon="mdi:arrow-up-circle"></ha-icon><div class="t"><b>${esc(tr('Family Locator {v} is available', { v: String(u.latest).replace(/^v/, '') }))}</b>`
+        + `<span>${esc(tr('You have {v}.', { v: String(u.installed || '').replace(/^v/, '') }))} <button class="lnk" data-act="upd-news">${esc(tr("What's new"))}</button></span></div>`
+        + `<button class="btn small" data-act="upd-open">${esc(tr('Update'))}</button><button class="btn small ghost" data-act="upd-later">${esc(tr('Later'))}</button></div>`;
+    }
+
     _settingsHtml() {
       const sel = (k, opts) => `<select data-pref="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(PREF[k]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
       const row = (label, desc, ctl) => `<div class="pref"><label>${label}${desc ? `<span class="d">${desc}</span>` : ''}</label>${ctl}</div>`;
@@ -1182,6 +1441,7 @@
       return `<div class="sech"><div class="sec">${tr('Settings')}</div></div>
         <div class="hint">${tr('Just for you: they follow your Home Assistant login to every phone and computer. Nobody else’s view changes.')}</div>
         ${row(tr('Units'), tr('Automatic uses the units your Home Assistant is set to.'), sel('units', [['auto', tr('Automatic')], ['imperial', tr('Miles and mph')], ['metric', tr('Kilometres and km/h')]]))}
+        ${row(tr('Holiday decorations'), tr('December 1 to 26: Christmas lights around the map, Santa hats, and a sleigh for whoever is driving.'), `<input type="checkbox" data-pref="holiday" ${PREF.holiday !== false ? 'checked' : ''}>`)}
         ${row(tr('Show all movement'), tr('Draw every saved point as a line, walks included, not just trips. Handy for retracing steps.'), `<input type="checkbox" data-pref="allMove" ${PREF.allMove ? 'checked' : ''}>`)}
         ${row(tr('Driving line colour'), '', `<input type="color" data-pref="cDrive" value="${esc(PREF.cDrive)}">`)}
         ${row(tr('Walking line colour'), '', `<input type="color" data-pref="cWalk" value="${esc(PREF.cWalk)}">`)}
@@ -1278,6 +1538,9 @@
       try {
         const ml = await loadMapLibre();
         const map = new ml.Map({ container: el, style: buildStyle(), center, zoom: 13, maxZoom: 19.5, maxPitch: 70, attributionControl: false, antialias: false });
+        map.on('movestart', (event) => {
+          if (event.originalEvent && !this._person && !this._trip) this._autoFrame = false;
+        });
         map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-left');
         map.addControl(new ml.AttributionControl({ compact: true }), 'bottom-right');
         this._ml = ml;
@@ -1426,6 +1689,7 @@
         }
       }
       map.getSource('trails').setData({ type: 'FeatureCollection', features: trail });
+      this._playSync(trip);
       map.getSource('trip').setData(trip ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { color: this._color(dsel ? dsel.pid : this._person) }, geometry: { type: 'LineString', coordinates: trip.snap || trip.pts.map((p) => [p.lon, p.lat]) } }] } : EMPTY);
       const fpts = trip ? trip.pts : showTrail && this._hist[this._person] ? this._hist[this._person].pts || [] : [];
       const fsegs = [];
@@ -1441,20 +1705,24 @@
         this._pins.a = pin('a', trip.from);
         if (!trip.live) this._pins.b = pin('b', trip.to);
       }
-      this._drawLive();
+      this._drawLive(fit);
       this._drawDriveEvents();
       if (fit) this._fit(trip, shown);
     }
 
-    _drawLive() {
+    _drawLive(skipFrame = false) {
       if (!this._mapReady) return;
       const map = this._mapObj, ml = this._ml, h = this._hass;
       // A drive from the driving report is on the map: just that drive, no one's current pin on top of it.
       const drv = this._panel === 'driving' && this._drvSel && this._drvSel.trip;
       const shown = new Set(drv ? [] : this._person ? [this._person] : this._persons);
+      if (!skipFrame && shown.size) this._frameOverview();
       for (const pid of Object.keys(this._markers)) {
         if (!this._persons.includes(pid)) { this._markers[pid].remove(); delete this._markers[pid]; }
       }
+      const holiday = this._holidayOn();
+      const wrapEl = this._root.querySelector('.wrap');
+      if (wrapEl) wrapEl.classList.toggle('holiday', holiday);
       for (const pid of this._persons) {
         const a = h.states[pid].attributes;
         const want = shown.has(pid) && a.latitude != null;
@@ -1473,7 +1741,9 @@
         const name = a.friendly_name || pid;
         const pic = a.fl_thing ? `<ha-icon icon="${THING_ICON[a.fl_thing] || THING_ICON.tag}"></ha-icon>` : a.entity_picture ? `<img src="${esc(a.entity_picture)}" alt="">` : esc(initials(name));
         const pst = this._statusOf(pid);
-        const html = `<div class="needle"></div><div class="pulse"></div><div class="pst ${pst.cls}">${esc(this._pinStatus(pid))}</div><div class="pav">${pic}</div><div class="ptag">${esc(a.fl_thing ? String(name) : String(name).split(' ')[0])}</div>`;
+        // Holidays: a Santa hat, or Santa's sleigh while driving. The name tag below stays either way.
+        const xmas = holiday && !a.fl_thing, sleigh = xmas && pst.cls === 'drive';
+        const html = `<div class="needle"></div><div class="pulse"></div><div class="pst ${pst.cls}">${esc(this._pinStatus(pid))}</div><div class="pav${sleigh ? ' sleighing' : ''}">${sleigh ? SLEIGH_SVG : pic}</div>${xmas && !sleigh ? HAT_SVG : ''}<div class="ptag">${esc(a.fl_thing ? String(name) : String(name).split(' ')[0])}</div>`;
         if (el._h !== html) { el.innerHTML = html; el._h = html; }
         el.style.setProperty('--c', this._color(pid));
         m.setLngLat([a.longitude, a.latitude]);
@@ -1535,7 +1805,40 @@
       }
     }
 
-    _fit(trip, shown) {
+    _resetFrame() {
+      clearTimeout(this._frameTimer);
+      this._frameTimer = null;
+      this._autoFrame = this._config.auto_zoom !== false;
+    }
+
+    _frameOverview(settled = false) {
+      if (!this._autoFrame || !this.isConnected || this._vis === false || !this._mapReady
+          || this._person || this._trip || this._form || this._panel !== 'people'
+          || this._mapObj.isMoving()) return;
+      this._fit(null, this._persons, true, settled);
+    }
+
+    _easeFrame(camera, settled) {
+      const map = this._mapObj;
+      if (!camera) return;
+      const shift = map.project(camera.center).dist(map.project(map.getCenter()));
+      const zoom = camera.zoom - map.getZoom();
+      // Require a sustained smaller extent before zooming in. Re-read live positions.
+      if (zoom >= 0.3 && !settled && shift < 32) {
+        if (!this._frameTimer) this._frameTimer = setTimeout(() => {
+          this._frameTimer = null;
+          this._frameOverview(true);
+        }, 2200);
+        return;
+      }
+      clearTimeout(this._frameTimer);
+      this._frameTimer = null;
+      if (shift < 32 && Math.abs(zoom) < 0.3) return;
+      map.easeTo({ ...camera, bearing: map.getBearing(), pitch: map.getPitch(),
+        duration: 1600, easing: (t) => t * t * (3 - 2 * t) });
+    }
+
+    _fit(trip, shown, automatic = false, settled = false) {
       const map = this._mapObj, h = this._hass;
       if (this._follow && this._person) {
         const fa = h.states[this._person].attributes;
@@ -1565,6 +1868,7 @@
           }
         }
       }
+      if (!n && automatic) return;
       if (!n) {
         const z = h.states['zone.home'];
         if (z) add(z.attributes.longitude, z.attributes.latitude);
@@ -1572,15 +1876,18 @@
       if (!n) return;
       const ne = b.getNorthEast(), sw = b.getSouthWest();
       const deep = this._mode === '3d';
-      if (Math.abs(ne.lat - sw.lat) < 0.0005 && Math.abs(ne.lng - sw.lng) < 0.0005) {
+      if (!automatic && Math.abs(ne.lat - sw.lat) < 0.0005 && Math.abs(ne.lng - sw.lng) < 0.0005) {
         map.easeTo({ center: b.getCenter(), zoom: deep ? 16.5 : 15, duration: 800 });
         return;
       }
       const card = this._root.querySelector('.tripcard');
       // Room for the status label above each pin and the name below it.
-      const bottom = card.classList.contains('show') ? card.offsetHeight + 40 : 70;
+      const pbar = this._root.querySelector('.playbar');
+      const bottom = (card.classList.contains('show') ? card.offsetHeight + 40 : 70) + (pbar && pbar.classList.contains('show') ? pbar.offsetHeight + 8 : 0);
       const drv = trip && trip.drive;
-      map.fitBounds(b, { padding: drv ? { top: 60, bottom: 60, left: 40, right: 40 } : { top: 110, bottom, left: 90, right: 90 }, maxZoom: deep ? 17 : 15.5, duration: 800 });
+      const options = { padding: drv ? { top: 60, bottom: 60 + (pbar && pbar.classList.contains('show') ? pbar.offsetHeight + 8 : 0), left: 40, right: 40 } : { top: 110, bottom, left: 90, right: 90 }, maxZoom: deep ? 17 : 15.5 };
+      if (automatic) this._easeFrame(map.cameraForBounds(b, { ...options, bearing: map.getBearing() }), settled);
+      else map.fitBounds(b, { ...options, duration: 800 });
     }
 
     /* ---------- history + trips ---------- */
@@ -1603,7 +1910,9 @@
       if (!this._flPresent()) return;
       if (this._flAt && Date.now() - this._flAt < 30000) return;
       this._flBusy = true;
-      h.callWS({ type: 'family_locator/members' }).then((r) => { this._fl = r.members || []; this._flOk = true; this._me = r.me || null; this._hidden = r.hidden || []; this._things = r.things || []; this._settings = r.settings || this._settings || null; this._ownPhones = r.my_phones || []; this._flOwners(); })
+      // Admins: tell Family Locator which page the card is on, so tapped notifications open it.
+      const page = h.user && h.user.is_admin ? (location.pathname || '').split('?')[0] : '';
+      h.callWS(page.length > 1 ? { type: 'family_locator/members', page } : { type: 'family_locator/members' }).then((r) => { this._fl = r.members || []; this._flOk = true; this._me = r.me || null; this._hidden = r.hidden || []; this._things = r.things || []; this._settings = r.settings || this._settings || null; this._ownPhones = r.my_phones || []; this._places = r.places || {}; this._flOwners(); })
         .catch(() => { this._flOk = false; })
         .finally(() => { this._flBusy = false; this._meReady = true; this._flAt = Date.now(); this._sig = ''; this._update(); });
     }
@@ -1779,20 +2088,33 @@
       }
     }
 
+    // A member's points from start to end (now when null), every page of them, oldest first (#68).
+    async _trackAll(member, start, end) {
+      const msg = { type: 'family_locator/track', member, start };
+      if (end) msg.end = end;
+      let r = await this._hass.callWS(msg);
+      const out = { fields: r.fields, points: r.points.slice() };
+      for (let pages = 1; r.more && r.next_start != null && pages < 15; pages++) {
+        r = await this._hass.callWS({ ...msg, start: r.next_start });
+        for (const row of r.points) out.points.push(row);
+      }
+      return out;
+    }
+
     // Family Locator phones: points stored by the time the phone recorded them (offline stretches backfill).
     async _fetchHist(trk, pid) {
       const h = this._hass, st = h.states[trk];
       if (!st || !st.attributes.member_id) return this._fetchRec(trk);
       const rg = this._range && this._range.pid === pid ? this._range : null;
       const start = Math.floor(rg ? rg.from / 1000 : Date.now() / 1000 - this._hours * 3600);
-      const r = await h.callWS({ type: 'family_locator/track', member: st.attributes.member_id, start });
+      const r = await this._trackAll(st.attributes.member_id, start, rg ? Math.ceil(rg.to / 1000) : null);
       if (rg) r.points = r.points.filter((row) => row[r.fields.indexOf('tst')] * 1000 <= rg.to);
       const F = r.fields, ix = (k) => F.indexOf(k);
       const iT = ix('tst'), iLa = ix('lat'), iLo = ix('lon'), iA = ix('acc'), iV = ix('vel'), iB = ix('backfilled');
       const fl = [];
       for (const row of r.points) {
         if (row[iA] != null && row[iA] > 250) continue;
-        const p = { t: row[iT] * 1000, lat: row[iLa], lon: row[iLo], spd: row[iV] != null ? Math.max(0, row[iV]) / 3.6 : null, bf: !!row[iB] };
+        const p = { t: row[iT] * 1000, lat: row[iLa], lon: row[iLo], spd: row[iV] != null && row[iV] >= 0 ? row[iV] / 3.6 : null, bf: !!row[iB] };
         const q = fl[fl.length - 1];
         if (q) {
           const d = mi(q, p), hrs = Math.max((p.t - q.t) / 3600e3, 1 / 3600);
@@ -1894,6 +2216,7 @@
     _update() {
       const h = this._hass;
       if (!h || !this._root) return;
+      if (this._prefsOk && !PREF.holidayIntro) this._holidayIntro();
       // Only people with a phone (at least one tracker) belong on the map. Logins for wall displays,
       // MQTT or other apps get a person in Home Assistant too, but there's nothing to track.
       const all = Object.keys(h.states).filter((id) => id.startsWith('person.') && (h.states[id].attributes.device_trackers || []).length).sort();
@@ -2011,6 +2334,24 @@
 
     _zoneName(z) { return z === 'zone.home' ? tr('Home') : (this._hass.states[z] && this._hass.states[z].attributes.friendly_name) || z; }
 
+    // The saved place someone is in (the smallest one that contains them): its entity id, or null.
+    _zoneIdAt(lat, lon) {
+      let best = null, bestR = Infinity;
+      for (const [id, st] of Object.entries(this._hass.states)) {
+        if (!id.startsWith('zone.')) continue;
+        const a = st.attributes;
+        if (a.latitude == null || a.passive) continue;
+        const r = +a.radius || 100;
+        if (miles(lat, lon, +a.latitude, +a.longitude) * 1609.344 <= r && r < bestR) { best = id; bestR = r; }
+      }
+      return best;
+    }
+
+    _placeAddress(zone) {
+      const p = zone && this._places && this._places[zone];
+      return p && p.address ? p.address : null;
+    }
+
     _zones() {
       return Object.keys(this._hass.states).filter((id) => id.startsWith('zone.'))
         .sort((a, b) => (a === 'zone.home' ? -1 : b === 'zone.home' ? 1 : this._zoneName(a).localeCompare(this._zoneName(b))))
@@ -2106,7 +2447,7 @@
         if (!on) meta.push(tr('paused'));
         let btns;
         if (which === 'others') btns = `<button class="btn small" data-act="rule-join" data-id="${esc(r.entity)}">${tr('Get these too')}</button>`;
-        else if (mineOwner) btns = `<button class="btn small ghost" data-act="rule-toggle" data-id="${esc(r.entity)}">${on ? tr('Pause') : tr('Resume')}</button>
+        else if (mineOwner) btns = `<button class="btn small ghost" data-act="rule-edit" data-id="${esc(r.entity)}">${tr('Edit')}</button><button class="btn small ghost" data-act="rule-toggle" data-id="${esc(r.entity)}">${on ? tr('Pause') : tr('Resume')}</button>
           <button class="btn small ghost danger" data-act="rule-del" data-id="${esc(r.entity)}">${this._confirm === r.entity ? tr('Tap again') : tr('Delete')}</button>`;
         else btns = `<button class="btn small ghost" data-act="rule-leave" data-id="${esc(r.entity)}">${tr('Stop getting')}</button>`;
         return `<div class="rule ${on ? '' : 'off'}"><ha-icon icon="${RULE_ICON[m.type] || 'mdi:bell'}"></ha-icon><div class="rt">${esc(this._ruleText(m))}<div class="sub">${esc(meta.join(' · '))}</div></div>${btns}</div>`;
@@ -2248,9 +2589,9 @@
       if (f.zone && !zones.find((z) => z.id === f.zone)) zones.push({ id: f.zone, name: f.zoneLabel || tr('New place') });
       const timed = f.type === 'not_left' || f.type === 'not_arrived';
       return `<div class="form">
-        <div class="fh">${tr('New alert')}</div>
+        <div class="fh">${f.editId ? tr('Edit alert') : tr('New alert')}</div>
         <label class="f">${tr('Who')}</label>
-        <div class="days who">${this._persons.filter((p) => p.startsWith('person.')).map((p) => `<button class="day ${f.people.includes(p) ? 'on' : ''}" data-act="who" data-p="${esc(p)}">${esc(this._first(p))}</button>`).join('')}</div>
+        <div class="days who">${this._persons.filter((p) => !(this._things || []).some((t) => t.entity_id === p)).map((p) => `<button class="day ${f.people.includes(p) ? 'on' : ''}" data-act="who" data-p="${esc(p)}">${esc(this._first(p))}</button>`).join('')}</div>
         <div class="hint">${tr('Pick one person or several. Everyone you pick shares this one alert.')}</div>
         <label class="f">${tr('Alert me when they…')}</label>
         <select class="in" name="type">${types.map(([v, l]) => `<option value="${v}" ${f.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -2265,7 +2606,7 @@
         ${phones.length ? phones.map((p) => `<label class="chk"><input type="checkbox" name="notify" value="${esc(p.svc)}" ${f.notify.includes(p.svc) ? 'checked' : ''}>${esc(p.name)}</label>`).join('') : `<div class="msg">${tr("Your account has no phone with the Home Assistant app signed in, so there's nowhere to send this alert.")}</div>`}
         <div class="hint">${tr('Only the phones you pick here get this alert. Nobody else is notified.')}</div>
         ${f.err ? `<div class="msg">${esc(f.err)}</div>` : ''}
-        <div class="row"><button class="btn ghost" data-act="cancel">${tr('Cancel')}</button><button class="btn" data-act="save-alert">${f.saving ? tr('Saving…') : tr('Save alert')}</button></div>
+        <div class="row"><button class="btn ghost" data-act="cancel">${tr('Cancel')}</button><button class="btn" data-act="save-alert">${f.saving ? tr('Saving…') : f.editId ? tr('Save changes') : tr('Save alert')}</button></div>
       </div>`;
     }
 
@@ -2274,20 +2615,36 @@
       const sizes = U.metric
         ? [[50, tr('Small (about 50 m) – a house')], [100, tr('Medium (about 100 m) – a house and garden')], [200, tr('Large (about 200 m) – a school or shop')], [400, tr('Extra large (about 400 m) – a campus')]]
         : [[50, tr('Small (about 150 ft) – a house')], [100, tr('Medium (about 330 ft) – a house and yard')], [200, tr('Large (about 650 ft) – a school or store')], [400, tr('Extra large (about ¼ mile) – a campus')]];
+      const home = f.edit === 'zone.home';
+      if (f.radius && !sizes.some(([v]) => +v === +f.radius)) sizes.push([+f.radius, U.metric ? tr('Current ({n} m)', { n: Math.round(f.radius) }) : tr('Current ({n} ft)', { n: Math.round(f.radius * 3.28084) })]);
+      if (home) {
+        return `<div class="form">
+        <div class="fh">${tr('Edit Home')}</div>
+        <div class="hint">${tr("Home's spot and size are set in Home Assistant under Settings → System → General. Here you can set the address shown while someone is home.")}</div>
+        <label class="f">${tr('Address to show')}</label>
+        <input class="in" name="addr" placeholder="${esc(tr('e.g. 123 Main St, Springfield'))}" value="${esc(f.addr || '')}">
+        <div class="hint">${tr('Leave it empty to use the address looked up from the map.')}</div>
+        ${f.err ? `<div class="msg">${esc(f.err)}</div>` : ''}
+        <div class="row"><button class="btn ghost" data-act="cancel">${tr('Cancel')}</button><button class="btn" data-act="save-place">${f.saving ? tr('Saving…') : tr('Save changes')}</button></div>
+      </div>`;
+      }
       return `<div class="form">
-        <div class="fh">${tr('New place')}</div>
+        <div class="fh">${f.edit ? tr('Edit place') : tr('New place')}</div>
         <label class="f">${tr('Name')}</label>
         <input class="in" name="name" placeholder="${esc(tr("e.g. Dad's house, Lincoln Elementary"))}" value="${esc(f.name)}">
-        <label class="f">${tr('Find the address')}</label>
+        <label class="f">${f.edit ? tr('Move it (optional)') : tr('Find the address')}</label>
         <div class="row"><input class="in" name="q" placeholder="${esc(tr('Street address or place name'))}" value="${esc(f.q)}"><button class="btn small" data-act="search">${tr('Search')}</button></div>
         ${f.searching ? `<div class="sub">${tr('Searching…')}</div>` : ''}
         ${(f.results || []).map((r, i) => `<button class="geo" data-act="geo-pick" data-i="${i}">${esc(r.display_name)}</button>`).join('')}
         <button class="btn ghost" data-act="use-center"><ha-icon icon="mdi:crosshairs"></ha-icon>${tr('Or use the spot in the middle of the map')}</button>
         ${f.lat != null ? `<div class="sub">${tr("Spot set. It's shown with the red pin and circle on the map.")}</div>` : ''}
         <label class="f">${tr('Size')}</label>
-        <select class="in" name="radius">${sizes.map(([v, l]) => `<option value="${v}" ${+f.radius === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select class="in" name="radius">${sizes.map(([v, l]) => `<option value="${v}" ${+f.radius === +v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <label class="f">${tr('Address to show (optional)')}</label>
+        <input class="in" name="addr" placeholder="${esc(tr('e.g. 123 Main St, Springfield'))}" value="${esc(f.addr || '')}">
+        <div class="hint">${tr('Shown instead of the looked-up address while someone is here. Handy when the map gets the house number wrong.')}</div>
         ${f.err ? `<div class="msg">${esc(f.err)}</div>` : ''}
-        <div class="row"><button class="btn ghost" data-act="cancel">${tr('Cancel')}</button><button class="btn" data-act="save-place">${f.saving ? tr('Saving…') : tr('Save place')}</button></div>
+        <div class="row"><button class="btn ghost" data-act="cancel">${tr('Cancel')}</button><button class="btn" data-act="save-place">${f.saving ? tr('Saving…') : f.edit ? tr('Save changes') : tr('Save place')}</button></div>
       </div>`;
     }
 
@@ -2297,6 +2654,7 @@
       const k = this._form.kind;
       side.innerHTML = k === 'thing' ? this._thingFormHtml() : k === 'alert' ? this._alertFormHtml() : k === 'fladd' ? this._flAddFormHtml() : k === 'fllink' ? this._flLinkHtml()
         : k === 'access' ? this._accessFormHtml() : k === 'acclist' ? this._accListHtml() : k === 'source' ? this._sourceFormHtml() : k === 'srcwarn' ? this._srcWarnHtml() : k === 'fmlink' ? this._fmLinkHtml() : this._placeFormHtml();
+      this._placeHours();
       this._drawPreview();
     }
 
@@ -2379,6 +2737,16 @@
         this._refresh(true);
         return;
       }
+      if (act === 'upd-open' || act === 'upd-news') {
+        const u = this._update_info();
+        if (act === 'upd-news' && u.url) { window.open(u.url, '_blank', 'noopener'); return; }
+        if (u.entity) this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: u.entity }, bubbles: true, composed: true }));
+        return;
+      }
+      if (act === 'upd-later') {
+        try { localStorage.setItem('fl.update.later', this._update_info().latest || ''); } catch (e) { /* private mode */ }
+        this._sig = ''; return this._update();
+      }
       if (act === 'speed-save') {
         const inp = this._root.querySelector('.side [name=speedmph]');
         const raw = inp ? +inp.value : NaN;
@@ -2392,7 +2760,8 @@
         } catch (e) { this._speedMsg = tr("Couldn't save: {err}", { err: ((e && e.message) || e) }); }
         this._sig = ''; return this._update();
       }
-      if (act === 'pref-reset') { Object.assign(PREF, PREF_DEFAULT); this._savePrefs(); this.hass = this._raw; this._sig = ''; this._update(); this._draw(false); return; }
+      if (act === 'holiday-off') { PREF.holiday = false; this._savePrefs(); this._sig = ''; this._update(); this._drawLive(true); return; }
+      if (act === 'pref-reset') { const seen = PREF.holidayIntro; Object.assign(PREF, PREF_DEFAULT); PREF.holidayIntro = seen; this._savePrefs(); this.hass = this._raw; this._sig = ''; this._update(); this._draw(false); return; }
       if (act === 'help-goto') {
         const to = el.dataset.to;
         this._panel = 'people'; this._person = null;
@@ -2403,6 +2772,15 @@
         return;
       }
       if (act === 'new-alert') return this._newAlert(el.dataset.for);
+      if (act === 'rule-edit') {
+        const r = this._rules && this._rules[el.dataset.id];
+        const m = r && r.cfg.variables && r.cfg.variables.fl_rule;
+        if (!m) return;
+        const subs = subsOf(m);
+        this._form = { kind: 'alert', editId: r.id, owner: m.owner, open: m.open, subs, people: peopleOf(m).slice(), type: m.type, zone: m.zone || 'zone.home',
+          time: m.time || '07:30', days: (m.days || []).slice(), notify: (subs[h.user.id] || []).slice() };
+        return this._showForm();
+      }
       if (act === 'acc-open') return this._openAccess(el.dataset.uid, el.dataset.pid, f && f.kind === 'acclist' ? f : null);
       if (act === 'acc-others') return this._openAccList();
       if (act === 'hide-person' || act === 'unhide-person') {
@@ -2599,6 +2977,12 @@
         try { await navigator.share({ title: tr('Join Family Locator'), text: tr('Hi {name}! Tap this link on your phone to join our Family Locator:', { name: f.name.split(' ')[0] }), url: f.url }); } catch (e) { /* cancelled */ }
         return;
       }
+      if (act === 'place-edit') {
+        const z = el.dataset.id, a = (h.states[z] || {}).attributes || {};
+        this._form = { kind: 'place', edit: z, name: z === 'zone.home' ? tr('Home') : (a.friendly_name || ''), q: '', results: [], lat: a.latitude, lon: a.longitude,
+          radius: +a.radius || 100, addr: this._placeAddress(z) || '', orig: { name: a.friendly_name, lat: a.latitude, lon: a.longitude, radius: +a.radius || 100 } };
+        return this._showForm();
+      }
       if (act === 'new-place') {
         const back = f && f.kind === 'alert' ? f : null;
         this._form = { kind: 'place', name: '', q: '', results: [], lat: null, lon: null, radius: 100, back };
@@ -2670,9 +3054,12 @@
         if (f.err) return this._showForm();
         f.saving = true;
         this._showForm();
-        const id = 'fl_' + Date.now();
-        const ppl = this._persons.filter((p) => f.people.includes(p));
-        const rule = { owner: h.user.id, person: ppl[0], people: ppl, open: (location.pathname || '/').split('?')[0], type: f.type, zone: f.type === 'speeding' ? null : f.zone, time: timed ? f.time : null, days: DAYS.filter((d) => f.days.includes(d)), subs: { [h.user.id]: f.notify } };
+        // Editing keeps the alert's id (so pausing and other parents' "Get these too" carry on), its owner,
+        // and everyone else who gets it (#71).
+        const id = f.editId || 'fl_' + Date.now();
+        const ppl = this._persons.filter((p) => f.people.includes(p)).concat(f.people.filter((p) => !this._persons.includes(p)));
+        const subs = f.editId ? { ...(f.subs || {}), [h.user.id]: f.notify } : { [h.user.id]: f.notify };
+        const rule = { owner: f.editId ? f.owner : h.user.id, person: ppl[0], people: ppl, open: f.editId && f.open ? f.open : (location.pathname || '/').split('?')[0], type: f.type, zone: f.type === 'speeding' ? null : f.zone, time: timed ? f.time : null, days: DAYS.filter((d) => f.days.includes(d)), subs };
         try {
           await h.callApi('POST', 'config/automation/config/' + id, this._ruleAutomation(id, rule));
           this._form = null;
@@ -2686,12 +3073,28 @@
         return;
       }
       if (act === 'save-place' && f && !f.saving) {
-        f.err = !String(f.name || '').trim() ? tr('Give the place a name.') : f.lat == null ? tr('Search for the address, or move the map and use the middle of the map.') : null;
+        f.err = f.edit === 'zone.home' ? null : !String(f.name || '').trim() ? tr('Give the place a name.') : f.lat == null ? tr('Search for the address, or move the map and use the middle of the map.') : null;
         if (f.err) return this._showForm();
         f.saving = true;
         this._showForm();
         try {
+          const addr = String(f.addr || '').trim();
+          if (f.edit) {
+            const o = f.orig, moved = f.edit !== 'zone.home' && (f.name.trim() !== o.name || f.lat !== o.lat || f.lon !== o.lon || +f.radius !== +o.radius);
+            if (moved) {
+              const list = await h.callWS({ type: 'zone/list' });
+              const item = list.find((z) => 'zone.' + z.id === f.edit) || list.find((z) => z.name === o.name);
+              if (!item) throw new Error(tr("this place was set up in Home Assistant's files, so only its address can be changed here"));
+              await h.callWS({ type: 'zone/update', zone_id: item.id, name: f.name.trim(), latitude: f.lat, longitude: f.lon, radius: +f.radius, icon: item.icon || 'mdi:map-marker', passive: !!item.passive });
+            }
+            if (addr !== (this._placeAddress(f.edit) || '')) this._places = (await h.callWS({ type: 'family_locator/places/set', zone: f.edit, address: addr })).places;
+            this._form = null;
+            this._flash = tr('{name} is saved.', { name: f.edit === 'zone.home' ? tr('Home') : f.name.trim() });
+            this._showForm();
+            return;
+          }
           const z = await h.callWS({ type: 'zone/create', name: f.name.trim(), latitude: f.lat, longitude: f.lon, radius: +f.radius, icon: 'mdi:map-marker', passive: false });
+          if (addr) this._places = (await h.callWS({ type: 'family_locator/places/set', zone: 'zone.' + z.id, address: addr })).places;
           const back = f.back;
           if (back) { back.zone = 'zone.' + z.id; back.zoneLabel = f.name.trim(); }
           this._form = back || null;
@@ -2781,11 +3184,21 @@
       }
     }
 
+    _placeHours() {
+      const r = this._root;
+      if (!r) return;
+      const hours = this._hoursEl ??= r.querySelector('.hours');
+      const heading = this._config.hide_header === true && r.querySelector('.people-heading');
+      if (heading) heading.append(hours);
+      else if (hours.parentElement !== r.querySelector('header')) r.querySelector('.more').before(hours);
+    }
+
     _renderSide() {
       const side = this._root.querySelector('.side');
       // Keep open sections open when the panel refreshes (it does on every location update).
       const openD = new Set([...side.querySelectorAll('details[open] > summary')].map((x) => x.textContent));
       this._renderSideInner(side);
+      this._placeHours();
       if (openD.size) side.querySelectorAll('details > summary').forEach((x) => { if (openD.has(x.textContent)) x.parentElement.open = true; });
     }
 
@@ -2798,7 +3211,8 @@
       else {
         const admin = this._isAdmin();
         if (this._flash && !this._flashT) this._flashT = setTimeout(() => { this._flash = null; this._flashT = null; this._sig = ''; this._update(); }, 10000);
-        side.innerHTML = `<div class="sec">${tr('People')}</div>${this._peopleHtml()}${admin ? this._hiddenHtml() : ''}`
+        const greet = this._holidayOn() ? `<div class="xmasline">🎄 <span>${tr('Happy Holidays from Family Locator!')}</span><button class="lnk" data-act="holiday-off">${tr('Turn off')}</button></div>` : '';
+        side.innerHTML = this._updateBanner() + greet + `<div class="sec people-heading">${tr('People')}</div>${this._peopleHtml()}${admin ? this._hiddenHtml() : ''}`
           + (this._flash ? `<div class="msg">${esc(this._flash)}</div>` : '')
           + (admin ? `<div class="sech"><div class="sec">${tr('My alerts')}</div><button class="btn small ghost" data-act="new-alert">${tr('+ New alert')}</button></div>${this._rulesHtml('mine')}` : '')
           + (admin && this._rulesHtml('others') ? `<div class="sec">${tr("Other parents' alerts")}</div>${this._rulesHtml('others')}<div class="hint">${tr('Tap “Get these too” to also get an alert on your phone. You can stop any time.')}</div>` : '')
@@ -2859,7 +3273,8 @@
           const gs = ge && h.states[ge];
           if (gs && !['unknown', 'unavailable', ''].includes(gs.state)) { geo = gs; break; }
         }
-        let addrTxt = geo ? String(geo.state).split(/\s*\n+\s*/).filter(Boolean).join(', ') : null;
+        const ownAddr = has ? this._placeAddress(this._zoneIdAt(+a.latitude, +a.longitude)) : null;   // #65
+        let addrTxt = ownAddr || (geo ? String(geo.state).split(/\s*\n+\s*/).filter(Boolean).join(', ') : null);
         if (!addrTxt && has) {
           const g = geoCached(+a.latitude, +a.longitude);
           if (g) addrTxt = g.name ? g.name + ', ' + g.addr : g.addr || g.short;
@@ -3106,7 +3521,8 @@
       const state = f.state === 'reauth' ? tr('Apple sign-in expired') : f.backup_active
         ? tr('in use since {time}', { time: f.ot_quiet_since ? new Date(f.ot_quiet_since * 1000).toLocaleTimeString(LOC(), { hour: 'numeric', minute: '2-digit' }) : '' })
         : f.only ? tr('ready') : tr('ready, OwnTracks is working');
-      return `<div class="pw ${f.state === 'reauth' ? 'warnx' : ''}"><ha-icon icon="mdi:apple" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc(role)}: ${esc(f.device || 'iPhone')} · ${esc(state)}</div>`;
+      const stays = f.state !== 'reauth' ? (f.kept ? ' · ' + tr('stays signed in') : ' · ' + tr('Apple signs it out daily: reconnect with Keep me signed in')) : '';
+      return `<div class="pw ${f.state === 'reauth' ? 'warnx' : ''}"><ha-icon icon="mdi:apple" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc(role)}: ${esc(f.device || 'iPhone')} · ${esc(state)}${esc(stays)}</div>`;
     }
 
     _fmButtons(m) {
@@ -3120,7 +3536,7 @@
         if (m.platform === 'android') return cancel;
         return `<button class="btn small ghost" data-act="fm-link" data-mode="backup" data-id="${esc(m.id)}">${f && f.link_pending ? tr('New Find My link') : tr('Add Find My backup')}</button>${cancel}`;
       }
-      return `${f.state === 'reauth' ? `<button class="btn small" data-act="fm-link" data-mode="${f.only ? 'only' : 'backup'}" data-id="${esc(m.id)}">${tr('Reconnect Find My')}</button>` : ''}
+      return `${f.state === 'reauth' || !f.kept ? `<button class="btn small" data-act="fm-link" data-mode="${f.only ? 'only' : 'backup'}" data-id="${esc(m.id)}">${tr('Reconnect Find My')}</button>` : ''}
         <button class="btn small ghost danger" data-act="fm-stop" data-id="${esc(m.id)}">${stop ? tr('Tap again') : tr('Stop Find My')}</button>`;
     }
 
@@ -3166,7 +3582,7 @@
       const item = (icon, color, b, x) => `<div class="wi"><ha-icon icon="${icon}" style="color:${color}"></ha-icon><span><b>${tr(b)}</b> ${tr(x, { name: first })}</span></div>`;
       const red = '#ff6b6b', amber = '#ffb020';
       const items = kind === 'findmy' ? [
-        item('mdi:lock-open-variant-outline', amber, 'Not end-to-end encrypted.', "{name}'s location comes from Apple's Find My. They sign in to their own Apple Account on their link, and your Home Assistant keeps Apple's session (never their password)."),
+        item('mdi:lock-open-variant-outline', amber, 'Not end-to-end encrypted.', "{name}'s location comes from Apple's Find My. They sign in to their own Apple Account on their link, and your Home Assistant keeps Apple's session, plus their password, encrypted, if they ticked Keep me signed in."),
         item('mdi:map-marker-off-outline', amber, 'Less exact.', 'Find My is checked about once a minute while they move and every few minutes otherwise, so trips are rougher and following live is slower.'),
         item('mdi:car-emergency', amber, 'No crash check.', 'Find My doesn\'t report often enough for it to work.'),
         item('mdi:connection', amber, 'Apple can end the session.', '{name} then signs in again from a new link; you get a reminder.'),
@@ -3213,8 +3629,11 @@
       return zones.map((z) => {
         const a = h.states[z].attributes;
         const who = (a.persons || []).filter((p) => this._persons.includes(p)).map((p) => String((h.states[p] && h.states[p].attributes.friendly_name) || p).split(' ')[0]);
-        const del = this._isAdmin() && z !== 'zone.home' ? `<button class="btn small ghost danger" data-act="place-del" data-id="${esc(z)}">${this._confirm === z ? tr('Tap again') : tr('Remove')}</button>` : '';
-        return `<div class="place"><ha-icon icon="${esc(a.icon || 'mdi:map-marker')}"></ha-icon><div class="pn">${esc(z === 'zone.home' ? tr('Home') : a.friendly_name || z)}</div><div class="pw">${who.length ? esc(who.join(', ')) : `<span class="dim">${tr('Nobody')}</span>`}</div>${del}</div>`;
+        const admin = this._isAdmin();
+        const edit = admin ? `<button class="btn small ghost" data-act="place-edit" data-id="${esc(z)}">${tr('Edit')}</button>` : '';
+        const del = admin && z !== 'zone.home' ? `<button class="btn small ghost danger" data-act="place-del" data-id="${esc(z)}">${this._confirm === z ? tr('Tap again') : tr('Remove')}</button>` : '';
+        const addr = this._placeAddress(z);
+        return `<div class="place"><ha-icon icon="${esc(a.icon || 'mdi:map-marker')}"></ha-icon><div class="pn">${esc(z === 'zone.home' ? tr('Home') : a.friendly_name || z)}${addr ? `<div class="sub">${esc(addr)}</div>` : ''}</div><div class="pw">${who.length ? esc(who.join(', ')) : `<span class="dim">${tr('Nobody')}</span>`}</div>${edit}${del}</div>`;
       }).join('') + `<div class="hint">${tr('Tap a person (or their pin on the map) to jump to where they are and follow them live. Tap one of their trips to see it on the map.')}</div>`;
     }
 
@@ -3287,14 +3706,14 @@
       const mb = this._root.querySelector('.mapbox');
       if (mb) mb.scrollIntoView({ behavior: 'smooth', block: 'start' });
       try {
-        const r = await this._hass.callWS({ type: 'family_locator/track', member: d.mid, start: Math.floor(dr.t0 - 60) });
+        const r = await this._trackAll(d.mid, Math.floor(dr.t0 - 60), Math.ceil(dr.t1 + 60));
         const F = r.fields, iT = F.indexOf('tst'), iLa = F.indexOf('lat'), iLo = F.indexOf('lon'), iA = F.indexOf('acc'), iV = F.indexOf('vel');
         const pts = [];
         for (const row of r.points) {
           const t = row[iT];
           if (t < dr.t0 - 60 || t > dr.t1 + 60) continue;
           if (row[iA] != null && row[iA] > 250) continue;
-          pts.push({ t: t * 1000, lat: row[iLa], lon: row[iLo], spd: row[iV] != null ? Math.max(0, row[iV]) / 3.6 : null });
+          pts.push({ t: t * 1000, lat: row[iLa], lon: row[iLo], spd: row[iV] != null && row[iV] >= 0 ? row[iV] / 3.6 : null });
         }
         if (pts.length < 2 && dr.from && dr.to) pts.splice(0, pts.length, { t: dr.t0 * 1000, lat: dr.from.lat, lon: dr.from.lon }, { t: dr.t1 * 1000, lat: dr.to.lat, lon: dr.to.lon });
         sel.pts = pts;
@@ -3562,6 +3981,7 @@
         <div class="sub">${esc(dayLabel(t.t0))} · ${fmtTime(t.t0)} – ${t.live ? tr('now') : fmtTime(t.t1)}</div>
         <div class="stats"><div><b>${distNum(t.dist).toFixed(1)}</b><span>${U.metric ? 'km' : tr('miles')}</span></div><div><b>${fmtDur(t.t1 - t.t0)}</b><span>${tr('time')}</span></div><div><b>${spd(t.avgMph)}</b><span>${tr('avg {unit}', { unit: spdU() })}</span></div><div><b>${t.maxMph ? spd(t.maxMph) : '–'}</b><span>${tr('top {unit}', { unit: spdU() })}</span></div></div>`;
       tc.classList.add('show');
+      this._playUi();
     }
   }
 

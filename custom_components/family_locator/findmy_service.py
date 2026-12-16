@@ -3,7 +3,8 @@ either as their only source or as a backup for OwnTracks.
 
 * Setup: an admin sends a link (or ticks "Also use Find My as a backup" when adding someone). The
   person signs in to Apple on that page themselves, enters Apple's code and picks their iPhone. The
-  password is used for that one sign-in and never stored; only Apple's session is kept.
+  password is used for that one sign-in and thrown away, unless they tick "Keep me signed in": then it's
+  kept encrypted and used only to sign back in by itself when Apple ends the session (see findmy.py).
 * Backup: while OwnTracks reports, Find My is only checked now and then to keep the session alive.
   When OwnTracks goes quiet, Find My fills in: every minute while they move, every 5 minutes when
   they're away, every 15 at home. As soon as OwnTracks reports again, it takes over.
@@ -44,6 +45,9 @@ MOVING_EVERY = 60
 AWAY_EVERY = 5 * 60
 HOME_EVERY = 15 * 60
 REAUTH_RETRY = 60 * 60          # after Apple refused, try the saved token again this often
+# Android notification channel for Find My and "open OwnTracks" notices. Its own channel, so it can be
+# turned off in the phone's notification settings without silencing crash alarms or arrive/leave alerts.
+NOTICE_CHANNEL = "Family Locator notices"
 NUDGE_EVERY = 3 * 3600
 NUDGE_METERS = 300
 QUIET_HOURS = (22, 7)
@@ -79,6 +83,8 @@ class FindMyService:
                 self._register(token)
             else:
                 self.links.pop(token)
+        # Sign-ins left unfinished before a restart leave nothing behind.
+        self.hass.async_add_executor_job(_sweep_pending, self.base)
         for mid, p in self.fl.last.items():
             if p.get("trig") not in ("findmy", "tracker"):
                 self._ot_last[mid] = p["tst"]
@@ -165,11 +171,14 @@ class FindMyService:
     async def _step_signin(self, token, link, mid, body, lang) -> dict[str, Any]:
         apple_id = str(body.get("apple_id") or "").strip()
         password = str(body.get("password") or "")
+        keep = body.get("keep") is True
         if not apple_id or not password:
             return {"state": "error", "msg": tr("Enter your Apple Account email and password.", lang)}
         folder = await self.hass.async_add_executor_job(fm.folder_for, self.base, f"pending_{token[:8]}")
         try:
             api, needs_code = await self.hass.async_add_executor_job(fm.sign_in, apple_id, password, folder)
+            if keep:   # only once Apple accepted it, so a mistyped password is never kept
+                await self.hass.async_add_executor_job(fm.keep_password, self.base, folder, password)
         except fm.SignInFailed:
             if await self._tried(token, link):
                 return {"state": "error", "msg": tr("Too many tries. Ask for a new link.", lang)}
@@ -177,7 +186,7 @@ class FindMyService:
         finally:
             password = ""  # noqa: F841 - drop our reference right away
             body.pop("password", None)
-        self._pending[token] = {"api": api, "apple_id": apple_id, "folder": folder, "t": time.time()}
+        self._pending[token] = {"api": api, "apple_id": apple_id, "folder": folder, "t": time.time(), "keep": keep}
         if needs_code:
             sent = await self.hass.async_add_executor_job(fm.send_code, api)
             return {"state": "code", "msg": "" if sent else tr("Apple didn't send a code. Tap Send a new code.", lang)}
@@ -216,7 +225,7 @@ class FindMyService:
         await self.hass.async_add_executor_job(_move, pend["folder"], self.base, mid)
         m = self.fl.members[mid]
         m["findmy"] = {"apple_id": pend["apple_id"], "device": dev["id"], "device_name": dev["name"],
-                       "model": dev["model"], "state": "ok", "since": int(time.time())}
+                       "model": dev["model"], "state": "ok", "since": int(time.time()), "kept": bool(pend.get("keep"))}
         self._api.pop(mid, None)  # signs in from the saved session on first use
         self._next[mid] = 0
         if link.get("mode") == "only":
@@ -254,7 +263,7 @@ class FindMyService:
             "set": True, "state": f.get("state", "ok"), "device": f.get("device_name"), "model": f.get("model"),
             "only": self.fl.source_of(m) == SOURCE_FINDMY,
             "backup_active": self.backup_active(mid), "ot_quiet_since": self._ot_last.get(mid),
-            "link_pending": pending,
+            "link_pending": pending, "kept": bool(f.get("kept")),
         }
 
     # ---------- OwnTracks or Find My ----------
@@ -316,6 +325,8 @@ class FindMyService:
         for token, pend in list(self._pending.items()):
             if now - pend["t"] > PENDING_SECONDS:
                 self._pending.pop(token, None)
+                # An unfinished sign-in leaves nothing behind: not Apple's session, not a kept password.
+                self.hass.async_add_executor_job(_remove, pend["folder"])
 
     async def _retry(self, mid: str) -> None:
         try:
@@ -323,7 +334,7 @@ class FindMyService:
             if not f or f.get("state") != "reauth" or not f.get("apple_id"):
                 return
             try:
-                api = await self.hass.async_add_executor_job(fm.resume, f["apple_id"], fm.folder_for(self.base, mid))
+                api = await self.hass.async_add_executor_job(lambda: fm.resume(f["apple_id"], fm.folder_for(self.base, mid), self.base))
             except Exception:  # noqa: BLE001 - still signed out (or Apple busy): keep waiting for a new sign-in
                 return
             self._api[mid] = api
@@ -346,13 +357,22 @@ class FindMyService:
             except fm.SignInNeeded:
                 f["state"] = "reauth"
                 self._api.pop(mid, None)
+                # A kept password that stopped working was deleted: the next link asks again.
+                f["kept"] = await self.hass.async_add_executor_job(lambda: fm.keeps_password(fm.folder_for(self.base, mid)))
+                # Tell people once per sign-in problem. The hourly retry can bring the session back for a
+                # moment and lose it again on the next check; that's the same problem, not a new one.
+                first_time = not f.get("reauth_told")
+                f.setdefault("reauth_told", int(time.time()))
                 await self.fl.async_save()
-                self._tell_admins_reauth(mid)
+                if first_time:
+                    self._tell_admins_reauth(mid)
                 async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
                 return
             except Exception:  # noqa: BLE001 - Apple hiccup: try again next time
                 _LOGGER.debug("Find My check failed for %s", mid, exc_info=True)
                 return
+            if p and f.pop("reauth_told", None):
+                await self.fl.async_save()  # really working again: a later sign-in problem is news again
             if not p or not self._in_charge(mid):
                 return
             pts = self._fm_pts.setdefault(mid, [])
@@ -375,7 +395,7 @@ class FindMyService:
                 return fm.locate(api, f["device"], fresh)
             except fm.SessionStale:
                 self._api.pop(mid, None)  # renew below; only a refused renewal means signing in again
-        api = fm.resume(f["apple_id"], fm.folder_for(self.base, mid))
+        api = fm.resume(f["apple_id"], fm.folder_for(self.base, mid), self.base)
         self._api[mid] = api
         try:
             return fm.locate(api, f["device"], fresh)
@@ -404,7 +424,7 @@ class FindMyService:
         if own:
             self._notify(own, tr("Family Locator isn't running"),
                          tr("OwnTracks stopped at {time}, so your family sees a less exact location. Tap to open OwnTracks.", time=since),
-                         {"url": "owntracks:///", "clickAction": "owntracks:///", "tag": f"fl_ot_{mid}"})
+                         {"url": "owntracks:///", "clickAction": "owntracks:///", "tag": f"fl_ot_{mid}", "channel": NOTICE_CHANNEL})
             return
         for oid, o in self.fl.members.items():
             if oid == mid or o.get("kid"):
@@ -413,7 +433,7 @@ class FindMyService:
             if svc:
                 self._notify(svc, tr("{name}'s OwnTracks stopped", name=first),
                              tr("{name}'s OwnTracks stopped at {time}. They're still on the map through Find My. Ask them to open OwnTracks.", name=first, time=since),
-                             {"tag": f"fl_ot_{mid}"})
+                             {"tag": f"fl_ot_{mid}", "channel": NOTICE_CHANNEL, **self.fl.open_card()})
 
     def _tell_admins_reauth(self, mid: str) -> None:
         m = self.fl.members[mid]
@@ -425,7 +445,7 @@ class FindMyService:
             if svc:
                 self._notify(svc, tr("Find My needs {name} to sign in again", name=first),
                              tr("Apple ended the Find My session for {name}. In Family Locator, open Phones, tap {name} and choose Reconnect Find My to send them a new link.", name=first),
-                             {"tag": f"fl_fm_{mid}"})
+                             {"tag": f"fl_fm_{mid}", "channel": NOTICE_CHANNEL, **self.fl.open_card()})
 
     def _notify(self, svc: str, title: str, message: str, data: dict[str, Any]) -> None:
         self.hass.async_create_task(self.hass.services.async_call(
@@ -433,6 +453,21 @@ class FindMyService:
 
     def _last_ot_point(self, mid: str) -> dict[str, Any] | None:
         return self._ot_pt.get(mid)
+
+
+def _sweep_pending(base: str) -> None:
+    from pathlib import Path  # noqa: PLC0415
+
+    root = Path(base)
+    if root.is_dir():
+        for d in root.glob("pending_*"):
+            _remove(str(d))
+
+
+def _remove(folder: str) -> None:
+    import shutil  # noqa: PLC0415
+
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def _move(src: str, base: str, mid: str) -> None:

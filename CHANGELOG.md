@@ -1,5 +1,84 @@
 # Changelog
 
+## 0.8.3
+- **The holiday note shows up.** The one-time note explaining the holiday decorations could miss its moment when
+  the map opened, or end up hidden inside a dashboard you swipe between pages. It now opens on top of the whole
+  screen once the map is ready. Tap **OK** and it doesn't come back.
+- If your map still looks like before the update, see "The map didn't change after an update" in
+  [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## 0.8.2
+- **🎄 Holiday decorations.** Every year from December 1 to December 26, the map dresses up for the holidays:
+  Christmas lights twinkle around the map, everyone wears a Santa hat, and whoever is driving turns into Santa's
+  sleigh, with their name still under it. A Happy Holidays greeting sits above the People list. On December 27
+  everything goes back to normal by itself, with no update needed, and it comes back next December.
+- Don't want it? Tap **Turn off** in the greeting, or turn off **Holiday decorations** in Settings (⋮ → Settings).
+  Like other settings, it's just for you and follows your login to every device.
+- After this update, everyone sees a short note explaining it once. Tap **OK** and it doesn't come back.
+- Phones set to reduce motion get still lights, without the twinkle.
+
+## 0.8.1
+- **Find My stays signed in.** Apple now ends a Find My sign-in that has no password behind it within hours, so
+  iPhones on Find My needed a new link every day. The Find My link now has a **Keep me signed in** box. With it
+  ticked, the person's Apple password is saved on your Home Assistant, encrypted, and used only to sign back in by
+  itself, the way Home Assistant's own iCloud integration does. A new 6-digit code is only needed about every two
+  months. It's off unless they tick it; without it, the password is still used once and thrown away.
+- **Phones** shows "stays signed in" for Find My, or a **Reconnect Find My** button if it was set up without it.
+- A kept password that Apple rejects (they changed it) is deleted right away, **Stop Find My** deletes it, and an
+  unfinished sign-in leaves nothing behind. See [docs/find-my.md](docs/find-my.md) and SECURITY.md.
+
+## 0.8.0
+- **Trip playback (#64).** Pick a trip, or a drive in a driving report, and press play: a dot moves along the route
+  with the time and the speed at that moment. Drag the slider to jump around, and tap **30×** to switch between
+  10×, 30×, 60× and 120×.
+- **Edit saved places and alerts (#71).** Places have an **Edit** button: change the name, move it or change its
+  size. Home's spot and size stay in Home Assistant's settings, but you can still set its address. Alerts have an
+  **Edit** button for the person who made them; other parents who chose **Get these too** keep getting them.
+- **A saved place's own address (#65).** Give a place the address you want to see. While someone is there, the
+  People list shows it instead of the street address looked up from the map, which can be off by a house or two.
+  Leave it empty to go back to the looked-up one.
+- **iPhone setup:** the setup page and Help now say what to do when OwnTracks 26.2.3 or newer says "not allowed"
+  again after an update.
+
+## 0.7.10
+- **New versions show up on the map.** When a Family Locator update is out, admins see a banner at the top of the
+  People list: the new version, the one you have, **What's new** (the release notes) and **Update**, which opens Home
+  Assistant's update window with the Install button. **Later** hides it until the next version. People who can't
+  install updates (not admins) don't see it.
+- **Get an email for every release:** the README explains GitHub's **Watch → Custom → Releases**.
+
+## 0.7.9
+- **No more false hard braking.** When the phone briefly doesn't know its speed (OwnTracks sends -1), the driving
+  report counted it as 0 mph, so a drive at 30 mph could show a hard brake that never happened. Unknown speed is now
+  treated as missing, in the driving report and on the map.
+- **Speeding has to last.** Two one-second bursts over the speeding speed with slightly slower driving between them
+  counted as one 30-second speeding event. Now only time actually over the speed counts toward the 10 seconds; a
+  short dip still keeps one stretch as one event.
+- **Long history isn't cut short.** A time range with more than 20,000 points showed only the oldest 20,000, so the
+  newest trips could be missing. History now comes in pages, and the From / To picker and driving report drives ask
+  for exactly their time range.
+- **README:** install from Home Assistant's Marketplace on 2026.11 and newer (HACS steps kept for older versions),
+  and a clearer list of what leaves your home (map tiles, street names, road matching, notifications).
+- Thanks @curfew3749 for the careful review (#68).
+
+## 0.7.8
+- **Your own public address wins over Home Assistant Cloud.** With a Nabu Casa subscription, setup links always
+  went through Nabu Casa, even when you'd set your own address under Family Locator → Configure. Now your address
+  is used when it's set; Nabu Casa only when it isn't. Phones already set up keep working; tap **New phone** to move
+  one to your own address. (#59, thanks @daschmidt1994)
+- **Alerts for several people can include people without a Home Assistant login** (phone-only family members).
+  Before, only people with a Home Assistant person could be picked in **+ New alert**. (#60, thanks @richsimpson)
+- **The overview map keeps everyone in view.** It smoothly zooms and pans as people move apart or closer, and
+  pauses when you move the map yourself until you tap re-center. Turn it off with `auto_zoom: false`. (#62,
+  thanks @Xento)
+- **Compact layout:** `hide_header: true` hides the title and back button and puts 24h / 3d / 7d beside People.
+  (#61, thanks @Xento)
+- **Notifications open the map.** Tapping a crash alert, a Find My "sign in again" notice or "OwnTracks stopped"
+  opens the Family Locator page you use (it used to open a page that doesn't exist on most installs). The Find My
+  notice is sent once per problem instead of repeating, and Find My and OwnTracks notices have their own Android
+  channel, **Family Locator notices**, which can be silenced without silencing crash alarms or alerts. (#66, thanks
+  @lewisfab)
+
 ## 0.7.7
 - **Stop-and-go traffic stays "Driving".** In a traffic jam the status, the pins and the live view kept switching
   between Driving, Walking and Stopped, because creeping forward looks like walking speed. Now, once someone is
