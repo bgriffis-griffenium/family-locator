@@ -1,4 +1,4 @@
-"""Setup wizard for Family Locator."""
+"""Setup wizard for Clan Radar."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from homeassistant.helpers.network import NoURLAvailableError, get_url
 
 from .const import (
     CONF_CRASH_CHECK,
+    CONF_GEOCODER_URL,
     CONF_PUBLIC_URL,
     CONF_MOVE_SPEED_MPH,
     CONF_RETENTION_DAYS,
@@ -22,6 +23,7 @@ from .const import (
     DEFAULT_SPEEDING_MPH,
     DOMAIN,
 )
+from .geocoder import clean_geocoder_url
 
 
 def clean_public_url(value: str) -> str | None:
@@ -64,7 +66,7 @@ def remote_access(hass: HomeAssistant, public_url: str | None = None) -> str | N
 
 
 EXAMPLE_URL = "https://ha.example.com"
-REMOTE_ACCESS_GUIDE = "https://github.com/hurrell87/family-locator/blob/main/docs/remote-access.md"
+REMOTE_ACCESS_GUIDE = "https://github.com/hurrell87/clan-radar/blob/main/docs/remote-access.md"
 
 
 class FamilyLocatorConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -79,7 +81,7 @@ class FamilyLocatorConfigFlow(ConfigFlow, domain=DOMAIN):
             # proxy: it works, but Home Assistant's "Internet" URL was never filled in). Ask for it (#43).
             return await self.async_step_public_url()
         if user_input is not None:
-            return self.async_create_entry(title="Family Locator", data={})
+            return self.async_create_entry(title="Clan Radar", data={})
         return self.async_show_form(step_id="user", description_placeholders={"via": via})
 
     async def async_step_public_url(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -89,7 +91,7 @@ class FamilyLocatorConfigFlow(ConfigFlow, domain=DOMAIN):
             if url is None:
                 errors[CONF_PUBLIC_URL] = "bad_url"
             else:
-                return self.async_create_entry(title="Family Locator", data={CONF_PUBLIC_URL: url})
+                return self.async_create_entry(title="Clan Radar", data={CONF_PUBLIC_URL: url})
         return self.async_show_form(
             step_id="public_url",
             data_schema=vol.Schema({vol.Required(CONF_PUBLIC_URL, default=(user_input or {}).get(CONF_PUBLIC_URL, "")): str}),
@@ -116,6 +118,15 @@ class FamilyLocatorOptions(OptionsFlow):
                     user_input = {**user_input, CONF_PUBLIC_URL: url}
             else:
                 user_input = {**user_input, CONF_PUBLIC_URL: ""}  # empty: use Home Assistant's own address
+            geo = str(user_input.get(CONF_GEOCODER_URL) or "").strip()
+            if geo:
+                url = clean_geocoder_url(geo)
+                if url is None:
+                    errors[CONF_GEOCODER_URL] = "bad_geocoder"
+                else:
+                    user_input = {**user_input, CONF_GEOCODER_URL: url}
+            else:
+                user_input = {**user_input, CONF_GEOCODER_URL: ""}  # empty: the public OpenStreetMap lookup
             if not errors:
                 return self.async_create_entry(data=user_input)
         o = self.config_entry.options
@@ -130,6 +141,7 @@ class FamilyLocatorOptions(OptionsFlow):
                 vol.Required(CONF_SPEEDING_MPH, default=o.get(CONF_SPEEDING_MPH, DEFAULT_SPEEDING_MPH)):
                     vol.All(vol.Coerce(int), vol.Range(min=30, max=120)),
                 vol.Optional(CONF_PUBLIC_URL, description={"suggested_value": o.get(CONF_PUBLIC_URL, self.config_entry.data.get(CONF_PUBLIC_URL, ""))}): str,
+                vol.Optional(CONF_GEOCODER_URL, description={"suggested_value": (user_input or o).get(CONF_GEOCODER_URL, "")}): str,
             }),
             errors=errors,
             description_placeholders={"example": EXAMPLE_URL},

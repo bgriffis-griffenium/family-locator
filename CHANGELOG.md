@@ -1,5 +1,95 @@
 # Changelog
 
+## 0.8.12
+- **24h / 3d / 7d moved to each person's page.** Tap someone, then pick how far back to look, right above their trips.
+- **It always starts at 24h.** Each time you open someone you see their last 24 hours, whatever you picked before. (If
+  your card has its own `hours:` setting, it starts there instead.)
+- **The name fits at the top of the map.** With the buttons gone from the top, phones have room for the whole name.
+
+## 0.8.11
+- **Family Locator is now called Clan Radar.** It's the same project with a new name. Update as usual, then restart Home
+  Assistant.
+- **Nothing to set up again.** Your people, phones, setup links, history, places, alerts and permissions stay as they are.
+- **Your automations keep working.** Behind the scenes, entities and actions still start with `family_locator`, for
+  example `device_tracker.family_locator_sam`, so nothing you built breaks.
+- Alerts you made earlier may still have the old name as their notification title. To change it, edit the title under
+  **Settings → Automations & scenes**.
+
+## 0.8.10
+- **Your own address for a saved place now stays.** If you gave Home or another place its own address, it was forgotten
+  when Home Assistant restarted, and the looked-up one (sometimes a neighbor's) came back. **Type it in once more after
+  this update:** **Saved places** → **Edit**, then save. After that it stays.
+- **It also shows when you follow someone.** Tapping a person at a saved place still showed the looked-up address.
+- **Find My setup links survive a restart.** A link you had just sent stopped working if Home Assistant restarted before
+  it was used.
+- **Drives no longer go missing for someone on the Home Assistant app.** That app checks in less often than OwnTracks.
+  If it only caught them moving slowly, the whole drive was left out of the driving report. Past drives come back too,
+  wherever their locations were saved. If they connect through a VPN such as Tailscale, see
+  [No driving history for someone](docs/troubleshooting.md#no-driving-history-for-someone-on-the-home-assistant-app).
+
+## 0.8.9
+- **Find My stays signed in better.** Someone who ticked **Keep me signed in** could still be asked to sign in again
+  within hours: Apple accepted their saved sign-in, but Find My didn't. Family Locator now signs them back in with
+  their saved password before asking. Thanks to @lewisfab for finding this and fixing it (#89).
+- **"Working again" now means it.** A person's Find My only shows as working again once Find My really answers.
+- Nothing to change after updating. Anyone who didn't tick **Keep me signed in** will still be asked to sign in again:
+  tap **Reconnect Find My**, send them the new link, and have them tick it this time.
+
+## 0.8.8
+- **Hidden people now come with directions.** If someone says **Hidden by this card's exclude setting** at the bottom of
+  the People list, the card now tells you how to show them again: edit your dashboard, tap **Edit** on the card, delete
+  their names under `exclude:`, then save. The steps are in the troubleshooting guide too.
+
+## 0.8.7
+- **No more "No signal" while someone is just staying put.** A phone that isn't moving has nothing to report, so after
+  a while people at school, at home or at a friend's house switched to **No signal**. Now they keep the status they
+  had when they got there until they're seen moving again.
+- **The arrival time no longer starts over.** "At School since 8:00 AM" stays 8:00 AM all day. Walking around the
+  building or yard, a GPS jump, a quiet phone or a Home Assistant restart doesn't change it. It works away from saved
+  places too.
+- **See how long they've been there.** The People list shows "Since 8:00 AM · 3 hr", and the pins count from when they
+  arrived.
+- You can still tell when a phone is quiet: the People list says "last seen 2 hr ago", and **Phones** shows
+  **No signal** or **Phone off**, marked as needing attention after 12 hours.
+- **No signal** still shows when someone was last heard driving. **Location off** still shows right away.
+- If you have an automation that waits for a tracker's `status` to become `no_signal` or `phone_dead`: while someone is
+  staying somewhere, that is now in the new `quiet` attribute. The new `since` attribute has their arrival time.
+
+## 0.8.6
+- **Less scrolling.** Alerts and Saved places are now one line each under the People list, like Phones. Tap one to
+  open it. Family Locator remembers what you leave open.
+- **No more "Home" after leaving.** If someone had both OwnTracks and the Home Assistant app on their person, and
+  OwnTracks missed a trip or sent it late, Home Assistant could keep them at home although the app had already
+  reported them away. The newer position now wins. Thanks to @lewisfab for finding this and how to fix it (#85, #86).
+- Nothing to change after updating: your alerts, places, automations and entities stay as they are. Only while the
+  Home Assistant app has someone's newer position does their Family Locator tracker wait, with its details standing
+  still. Their status sensor (`sensor.family_locator_<name>_status`) stays up to date the whole time.
+
+## 0.8.5
+- **The Home Assistant app as OwnTracks' backup.** If someone also has the Home Assistant app on their phone, it can
+  fill in when OwnTracks goes quiet, so you don't lose them. OwnTracks stays the main source. After 15 minutes of
+  silence the app's location shows on the map, and once it shows them on the move (or OwnTracks doesn't answer),
+  Family Locator switches the app's GPS on: high accuracy mode on Android, and a fresh location every 5 minutes on
+  both. When OwnTracks is back, everything goes back to normal.
+- Turn it on in **⋮ → Phones → the person → Change source → Backup when OwnTracks goes quiet**. Phones shows
+  "Backup: Home Assistant app", or "filling in" while it's working.
+- See [docs/app-backup.md](docs/app-backup.md) for the phone settings the app needs on iPhone and Android.
+- **Turn all movement on and off from the person's page.** Tap **Show all movement** to see every saved point, and
+  **Trips only** to go back, without opening Settings. Thanks to @richsimpson for the idea (#74).
+- **Use your own address lookup server.** If you run your own Nominatim (or anything that answers like it), street
+  names and place searches can go through it instead of the public one. See
+  [docs/address-server.md](docs/address-server.md). Thanks to @Shuengr for the idea (#78).
+- **Dropdowns in Settings stay open** while you choose, instead of closing by themselves. Thanks to @lewisfab (#79).
+- **Alerts say what went wrong** when they can't be saved or deleted, instead of "[object Object]". Thanks to
+  @neilbrencode (#83, #84).
+
+## 0.8.4
+- **"Location off" works for iPhones.** When OwnTracks on an iPhone reported that location was turned off, Family
+  Locator didn't understand it and never showed **Location off**. Now it does, and it clears by itself as soon as a
+  new position comes in.
+- OwnTracks doesn't send this report by itself, so a phone with location turned off can still show **No signal** or
+  its last place instead.
+
 ## 0.8.3
 - **The holiday note shows up.** The one-time note explaining the holiday decorations could miss its moment when
   the map opened, or end up hidden inside a dashboard you swipe between pages. It now opens on top of the whole

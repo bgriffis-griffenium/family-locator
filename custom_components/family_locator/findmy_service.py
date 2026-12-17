@@ -1,4 +1,4 @@
-"""Find My for iPhones: each person signs in to their own Apple account, then Family Locator uses it
+"""Find My for iPhones: each person signs in to their own Apple account, then Clan Radar uses it
 either as their only source or as a backup for OwnTracks.
 
 * Setup: an admin sends a link (or ticks "Also use Find My as a backup" when adding someone). The
@@ -47,7 +47,7 @@ HOME_EVERY = 15 * 60
 REAUTH_RETRY = 60 * 60          # after Apple refused, try the saved token again this often
 # Android notification channel for Find My and "open OwnTracks" notices. Its own channel, so it can be
 # turned off in the phone's notification settings without silencing crash alarms or arrive/leave alerts.
-NOTICE_CHANNEL = "Family Locator notices"
+NOTICE_CHANNEL = "Clan Radar notices"
 NUDGE_EVERY = 3 * 3600
 NUDGE_METERS = 300
 QUIET_HOURS = (22, 7)
@@ -119,7 +119,7 @@ class FindMyService:
     @callback
     def _register(self, token: str) -> None:
         webhook.async_register(
-            self.hass, DOMAIN, "Family Locator: Find My sign-in", _hook(token),
+            self.hass, DOMAIN, "Clan Radar: Find My sign-in", _hook(token),
             self._handle, local_only=False, allowed_methods=("GET", "POST"),
         )
 
@@ -334,10 +334,11 @@ class FindMyService:
             if not f or f.get("state") != "reauth" or not f.get("apple_id"):
                 return
             try:
-                api = await self.hass.async_add_executor_job(lambda: fm.resume(f["apple_id"], fm.folder_for(self.base, mid), self.base))
+                # Only Find My itself answering counts: Apple can accept the saved token while Find My refuses it.
+                await self.hass.async_add_executor_job(self._locate_blocking, mid, f, False)
             except Exception:  # noqa: BLE001 - still signed out (or Apple busy): keep waiting for a new sign-in
+                self._api.pop(mid, None)
                 return
-            self._api[mid] = api
             f["state"] = "ok"
             self._next[mid] = 0
             await self.fl.async_save()
@@ -395,7 +396,16 @@ class FindMyService:
                 return fm.locate(api, f["device"], fresh)
             except fm.SessionStale:
                 self._api.pop(mid, None)  # renew below; only a refused renewal means signing in again
-        api = fm.resume(f["apple_id"], fm.folder_for(self.base, mid), self.base)
+        folder = fm.folder_for(self.base, mid)
+        api = fm.resume(f["apple_id"], folder, self.base)
+        self._api[mid] = api
+        try:
+            return fm.locate(api, f["device"], fresh)
+        except fm.SessionStale:
+            self._api.pop(mid, None)
+        # Apple accepted the saved token, but Find My still refused it and wants a full sign-in. With
+        # "Keep me signed in" that needs no one: sign in with the kept password and try once more.
+        api = fm.sign_in_with_kept_password(f["apple_id"], folder, self.base)  # SignInNeeded if none kept
         self._api[mid] = api
         try:
             return fm.locate(api, f["device"], fresh)
@@ -422,7 +432,7 @@ class FindMyService:
         since = self.fl.clock(self._ot_last.get(mid, now))
         own = self.fl._companion(m)[0]
         if own:
-            self._notify(own, tr("Family Locator isn't running"),
+            self._notify(own, tr("Clan Radar isn't running"),
                          tr("OwnTracks stopped at {time}, so your family sees a less exact location. Tap to open OwnTracks.", time=since),
                          {"url": "owntracks:///", "clickAction": "owntracks:///", "tag": f"fl_ot_{mid}", "channel": NOTICE_CHANNEL})
             return
@@ -444,7 +454,7 @@ class FindMyService:
             svc = self.fl._companion(o)[0]
             if svc:
                 self._notify(svc, tr("Find My needs {name} to sign in again", name=first),
-                             tr("Apple ended the Find My session for {name}. In Family Locator, open Phones, tap {name} and choose Reconnect Find My to send them a new link.", name=first),
+                             tr("Apple ended the Find My session for {name}. In Clan Radar, open Phones, tap {name} and choose Reconnect Find My to send them a new link.", name=first),
                              {"tag": f"fl_fm_{mid}", "channel": NOTICE_CHANNEL, **self.fl.open_card()})
 
     def _notify(self, svc: str, title: str, message: str, data: dict[str, Any]) -> None:

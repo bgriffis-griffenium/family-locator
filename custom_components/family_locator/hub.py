@@ -36,8 +36,13 @@ from homeassistant.util import dt as dt_util, slugify
 from . import driving, movement
 from .access import async_grandfather
 from .const import (
+    APP_MOVED_M,
+    APP_PING,
+    APP_PING_HOME,
+    APP_QUIET,
     BACKFILL_SECONDS,
     CONF_CRASH_CHECK,
+    CONF_GEOCODER_URL,
     CONF_PUBLIC_URL,
     CONF_MOVE_SPEED_MPH,
     CONF_RETENTION_DAYS,
@@ -58,6 +63,7 @@ from .const import (
     SIGNAL_MEMBER_ADDED,
     SIGNAL_MEMBER_UPDATED,
     STALE_MINUTES,
+    STAY_DAYS,
     STATUS_LIVE,
     STATUS_LOCATION_OFF,
     STATUS_NO_SIGNAL,
@@ -80,6 +86,7 @@ from .db import PointDB
 from .findmy_service import FindMyService
 from .i18n import from_accept_language
 from .page import render_page
+from .stay import StayTracker, Zone, replay
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -110,7 +117,7 @@ RECENT_MAX = 400  # about 20 minutes of live-mode points: enough to tell a traff
 
 
 class FamilyLocator:
-    """The running Family Locator service."""
+    """The running Clan Radar service."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
@@ -131,12 +138,24 @@ class FamilyLocator:
         self.findmy: FindMyService | None = None
         self._src_unsub = None
         self._sources: dict[str, str] = {}  # tracker entity -> member, for people not located by OwnTracks
+        self._backups: dict[str, str] = {}  # Home Assistant app tracker -> member it backs up OwnTracks for
+        self._ot_seen: dict[str, dict[str, Any]] = {}  # member -> their last OwnTracks report
+        # Members whose tracker is waiting because the person's other tracker moved more recently (device_tracker.py),
+        # and where those other trackers were last seen. Kept in hass.data so a reload doesn't forget them.
+        self.held: set[str] = set()
+        self.other_seen: dict[str, tuple[float, float, float]] = hass.data.setdefault(f"{DOMAIN}_other_seen", {})
+        self._app_active: dict[str, float] = {}  # member -> when the app backup switched on
+        self._app_pinged: dict[str, float] = {}
         # Driving reports: end time of the last event fired per member and kind (no repeats),
         # this week's totals for the sensors, and who has new points since those were worked out.
         self._ev_last: dict[str, dict[str, int]] = {}
         self.week_stats: dict[str, dict[str, Any]] = {}
         self._stats_at: dict[str, float] = {}
         self._stats_dirty: set[str] = set(self.data["members"])
+        # Where everyone is staying and since when (stay.py), and who has to be worked out again.
+        self._stays: dict[str, StayTracker] = {}
+        self._stays_dirty: set[str] = set()
+        self._stay_zones: list[Zone] = []
 
     # ---------- settings ----------
     @property
@@ -150,6 +169,11 @@ class FamilyLocator:
     @property
     def speeding_mph(self) -> float:
         return float(self.entry.options.get(CONF_SPEEDING_MPH, DEFAULT_SPEEDING_MPH))
+
+    @property
+    def geocoder_url(self) -> str:
+        """The family's own address lookup server, or empty for the public one."""
+        return str(self.entry.options.get(CONF_GEOCODER_URL) or "")
 
     @property
     def crash_check(self) -> bool:
@@ -166,14 +190,12 @@ class FamilyLocator:
         self.safety = CrashWatch(self)
         stored = await self._store.async_load()
         if stored:
-            self.data = {
-                "members": stored.get("members", {}),
-                "invites": stored.get("invites", {}),
-                "access": stored.get("access", {}),
-                "hidden": stored.get("hidden", []),  # people an admin hid from the map (e.g. an mqtt login)
-                "things": stored.get("things", []),  # tags and trackers shown on the map: Tile, AirTag, a car (#15, #25)
-                "card_page": stored.get("card_page"),  # the dashboard page the card is on, for notifications to open
-            }
+            # Keep everything that was saved. Listing the keys here once lost the places' own addresses and the
+            # Find My links on every restart, because they were added to the file but not to the list.
+            # hidden: people an admin hid from the map (e.g. an mqtt login). things: tags and trackers shown on the
+            # map: Tile, AirTag, a car (#15, #25). card_page: the dashboard page the card is on, for notifications.
+            # places: a saved place's own address (#65). fm_links: Find My setup links.
+            self.data = {**self.data, "things": [], "card_page": None, **stored}
             if "access" not in stored:
                 # Upgrading from a version without permissions: nobody loses anything they could do before.
                 await async_grandfather(self)
@@ -184,6 +206,12 @@ class FamilyLocator:
                 self.last[mid] = latest
             pts = await self.hass.async_add_executor_job(self.db.recent, mid, 900)
             self._recent[mid] = deque(pts, maxlen=RECENT_MAX)
+            ot = [q for q in pts if q.get("trig") not in ("findmy", "tracker")]
+            if ot:
+                self._ot_seen[mid] = ot[-1]
+            elif latest and latest.get("trig") not in ("findmy", "tracker"):
+                self._ot_seen[mid] = latest
+        await self._refresh_stays()
         now = time.time()
         self._stats_dirty = set(self.members)  # sensors get this week's totals on the first tick
         for token, inv in list(self.data["invites"].items()):
@@ -224,7 +252,7 @@ class FamilyLocator:
             await self._save()
 
     def open_card(self) -> dict[str, str]:
-        """Notification data that opens the Family Locator card when tapped (nothing if it's not known yet)."""
+        """Notification data that opens the Clan Radar card when tapped (nothing if it's not known yet)."""
         page = self.card_page
         return {"clickAction": page, "url": page} if page else {}
 
@@ -257,6 +285,7 @@ class FamilyLocator:
                 self.watch_until.pop(mid)
                 if not self._is_moving(mid):
                     self._set_mode(mid, MODE_SIGNIFICANT)
+        await self._refresh_stays()
         if self.safety:
             self.safety.tick(now)
         if self.findmy:
@@ -264,6 +293,7 @@ class FamilyLocator:
         for mid, m in self.members.items():
             self._maybe_end_drive(mid, m, now)
             self._maybe_recheck(mid, m, now)
+            self._maybe_app_backup(mid, m, now)
             self._maybe_drive_home(mid, now)
             async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
         await self._maybe_week_stats(now)
@@ -292,7 +322,7 @@ class FamilyLocator:
     def _companion_tracker(self, m: dict[str, Any]) -> tuple[str, er.RegistryEntry] | None:
         """Select the same registered Companion tracker for status and push commands.
 
-        First the Home Assistant app tracker on the person. Many families put only Family Locator's own
+        First the Home Assistant app tracker on the person. Many families put only Clan Radar's own
         tracker on the person, so otherwise use the app signed in with that person's login (#44).
         """
         st = self.hass.states.get(m.get("person") or "")
@@ -491,7 +521,7 @@ class FamilyLocator:
 
     # ---------- URLs ----------
     async def async_public_url(self, webhook_id: str) -> str:
-        """Public URL for a webhook: the address set in Family Locator's options first (#59), then a
+        """Public URL for a webhook: the address set in Clan Radar's options first (#59), then a
         Nabu Casa cloudhook, then Home Assistant's external URL."""
         if self.public_url:
             return f"{self.public_url}{webhook.async_generate_path(webhook_id)}"
@@ -523,7 +553,7 @@ class FamilyLocator:
 
     # ---------- where each person's location comes from ----------
     # Idea and approach from Family Map by woody4165 (github.com/VicB3C/family-map), a project derived
-    # from Family Locator: instead of OwnTracks, a person can be located by a tracker Home Assistant
+    # from Clan Radar: instead of OwnTracks, a person can be located by a tracker Home Assistant
     # already has, such as the Home Assistant app or Google Maps location sharing.
     @staticmethod
     def source_of(m: dict[str, Any]) -> str:
@@ -597,21 +627,151 @@ class FamilyLocator:
     @callback
     def _listen_sources(self) -> None:
         self._sources = {self.source_of(m): mid for mid, m in self.members.items() if self.source_of(m).startswith("device_tracker.")}
+        self._backups = {m["app_backup"]: mid for mid, m in self.members.items()
+                         if m.get("app_backup") and self.is_owntracks(m) and m["app_backup"] not in self._sources}
         if self._src_unsub:
             self._src_unsub()
             self._src_unsub = None
-        if self._sources:
-            self._src_unsub = async_track_state_change_event(self.hass, list(self._sources), self._on_source_state)
+        watch = list(self._sources) + list(self._backups)
+        if watch:
+            self._src_unsub = async_track_state_change_event(self.hass, watch, self._on_source_state)
 
     @callback
     def _on_source_state(self, event: Event[EventStateChangedData]) -> None:
         old, new = event.data["old_state"], event.data["new_state"]
-        mid = self._sources.get(event.data["entity_id"])
         # Coming back from unavailable is an old position restored at startup, not a new fix.
-        if mid and new and old and old.state != "unavailable":
+        if not (new and old and old.state != "unavailable"):
+            return
+        mid = self._sources.get(event.data["entity_id"])
+        if mid:
             self.hass.async_create_task(self._tracker_point(mid, new))
+            return
+        mid = self._backups.get(event.data["entity_id"])
+        if mid:
+            self._backup_state(mid, new)
 
-    async def _tracker_point(self, mid: str, st: State) -> None:
+    # ---------- the Home Assistant app as OwnTracks' backup ----------
+    # OwnTracks stays the main source. When it goes quiet, the person's Home Assistant app fills in, and once
+    # it shows them somewhere OwnTracks didn't (or OwnTracks stops answering) the app is told to switch its
+    # GPS on and is asked for fresh locations until OwnTracks reports again.
+    def _ot_quiet(self, mid: str, now: float) -> bool:
+        ot = self._ot_seen.get(mid)
+        return not ot or now - ot["tst"] >= APP_QUIET
+
+    @callback
+    def _backup_state(self, mid: str, st: State) -> None:
+        m = self.members.get(mid)
+        if not m or not self.is_owntracks(m):
+            return
+        now = time.time()
+        if not self._ot_quiet(mid, now):
+            return
+        a = st.attributes
+        lat, lon = _num(a.get("latitude")), _num(a.get("longitude"))
+        if lat is None or lon is None:
+            return
+        seen = _seen(st) or now
+        if seen > (self.last.get(mid) or {}).get("tst", 0):
+            self.hass.async_create_task(self._tracker_point(mid, st, kind="app"))
+        ot = self._ot_seen.get(mid)
+        if mid not in self._app_active and ot and _meters(ot, {"lat": lat, "lon": lon}) >= APP_MOVED_M:
+            self._app_start(mid)
+
+    @callback
+    def _maybe_app_backup(self, mid: str, m: dict[str, Any], now: float) -> None:
+        if not m.get("app_backup") or not self.is_owntracks(m):
+            if mid in self._app_active:
+                self._app_stop(mid)
+            return
+        if not self._ot_quiet(mid, now):
+            return
+        if mid not in self._app_active:
+            if mid in self._unreachable:   # OwnTracks was woken and didn't answer
+                self._app_start(mid)
+            return
+        st = self.hass.states.get(m["app_backup"])
+        at_place = bool(st and st.state not in ("not_home", "unknown", "unavailable"))
+        if now - self._app_pinged.get(mid, 0) >= (APP_PING_HOME if at_place else APP_PING):
+            self._app_send(mid, ("request_location_update", None))
+
+    def _app_target(self, tracker: str) -> tuple[str | None, str]:
+        """The notify service and OS of the Home Assistant app that owns this tracker."""
+        ent_reg, dev_reg = er.async_get(self.hass), dr.async_get(self.hass)
+        e = ent_reg.async_get(tracker)
+        if not e or e.platform != "mobile_app":
+            return None, ""
+        entry = self.hass.config_entries.async_get_entry(e.config_entry_id) if e.config_entry_id else None
+        os_name = str((entry.data if entry else {}).get("os_name") or "").strip().casefold()
+        dev = dev_reg.async_get(e.device_id) if e.device_id else None
+        names = [tracker.split(".", 1)[1], (entry.data if entry else {}).get("device_name") or ""]
+        if dev:
+            names += [dev.name_by_user or "", dev.name or ""]
+        for n in names:
+            svc = f"mobile_app_{slugify(n)}" if n else ""
+            if svc and self.hass.services.has_service("notify", svc):
+                return svc, os_name
+        return None, os_name
+
+    @callback
+    def _app_send(self, mid: str, *commands: tuple[str, dict[str, Any] | None]) -> None:
+        """Send commands to the backup app, one after the other (GPS on before asking where they are)."""
+        tracker = self.members[mid].get("app_backup")
+        svc, _os = self._app_target(tracker) if tracker else (None, "")
+        if not svc:
+            return
+        if any(c[0] == "request_location_update" for c in commands):
+            self._app_pinged[mid] = time.time()
+
+        async def _go() -> None:
+            for message, data in commands:
+                payload: dict[str, Any] = {"message": message}
+                if data:
+                    payload["data"] = data
+                _LOGGER.debug("Home Assistant app backup for %s: %s", mid, message)
+                try:
+                    await self.hass.services.async_call("notify", svc, payload, blocking=True)
+                except Exception as err:  # noqa: BLE001 - the app may be signed out; try again next time
+                    _LOGGER.debug("Couldn't reach the Home Assistant app for %s: %s", mid, err)
+                    return
+
+        self.hass.async_create_task(_go())
+
+    @callback
+    def _app_start(self, mid: str) -> None:
+        """OwnTracks went quiet while they were on the move: switch the app's GPS on and ask it where they are."""
+        self._app_active[mid] = time.time()
+        _svc, os_name = self._app_target(self.members[mid].get("app_backup") or "")
+        cmds: list[tuple[str, dict[str, Any] | None]] = []
+        if os_name == "android":
+            # High accuracy GPS (the app's own setting), on until OwnTracks is back.
+            cmds.append(("command_high_accuracy_mode", {"command": "turn_on"}))
+        cmds.append(("request_location_update", None))
+        self._app_send(mid, *cmds)
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+
+    @callback
+    def _app_stop(self, mid: str) -> None:
+        if self._app_active.pop(mid, None) is None:
+            return
+        self._app_pinged.pop(mid, None)
+        _svc, os_name = self._app_target(self.members.get(mid, {}).get("app_backup") or "")
+        if os_name == "android":
+            self._app_send(mid, ("command_high_accuracy_mode", {"command": "turn_off"}))
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+
+    def app_backup_candidates(self, mid: str) -> list[dict[str, Any]]:
+        return [c for c in self.source_candidates(mid) if c["kind"] == "app"]
+
+    async def async_set_app_backup(self, mid: str, tracker: str | None) -> None:
+        m = self.members[mid]
+        if not tracker:
+            self._app_stop(mid)
+        m["app_backup"] = tracker or None
+        await self._save()
+        self._listen_sources()
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+
+    async def _tracker_point(self, mid: str, st: State, kind: str | None = None) -> None:
         a = st.attributes
         if a.get("latitude") is None or a.get("longitude") is None:
             return
@@ -620,7 +780,7 @@ class FamilyLocator:
         lat, lon = _num(a.get("latitude")), _num(a.get("longitude"))
         vel = None
         m = self.members[mid]
-        if (m.get("source_kind") or self.source_kind(self.source_of(m))) == "app":
+        if (kind or m.get("source_kind") or self.source_kind(self.source_of(m))) == "app":
             speed = _num(a.get("speed"))  # m/s from the Home Assistant app; Google Maps has none
             vel = speed * 3.6 if speed is not None else None
         else:
@@ -686,6 +846,7 @@ class FamilyLocator:
         if delete_history:
             await self.hass.async_add_executor_job(self.db.delete_member, mid)
         self.last.pop(mid, None)
+        self._stays.pop(mid, None)
         await self._save()
         self._listen_sources()
         async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
@@ -737,14 +898,14 @@ class FamilyLocator:
     @callback
     def _register_member_hook(self, mid: str, m: dict[str, Any]) -> None:
         webhook.async_register(
-            self.hass, DOMAIN, f"Family Locator: {m['name']}", m["webhook_id"],
+            self.hass, DOMAIN, f"Clan Radar: {m['name']}", m["webhook_id"],
             self._handle_location_hook, local_only=False, allowed_methods=("POST", "PUT"),
         )
 
     @callback
     def _register_invite_hook(self, token: str) -> None:
         webhook.async_register(
-            self.hass, DOMAIN, "Family Locator setup link", _invite_hook_id(token),
+            self.hass, DOMAIN, "Clan Radar setup link", _invite_hook_id(token),
             self._handle_invite_hook, local_only=False, allowed_methods=("GET", "HEAD"),
         )
 
@@ -835,7 +996,7 @@ class FamilyLocator:
                 try:
                     inner = json.loads(decrypt_payload(key, msg.get("data", "")))
                 except Exception:  # noqa: BLE001 - wrong key or tampered message
-                    _LOGGER.warning("Family Locator: couldn't decrypt a message for %s (wrong key?)", mid)
+                    _LOGGER.warning("Clan Radar: couldn't decrypt a message for %s (wrong key?)", mid)
                     continue
                 if not m.get("enc_on"):
                     m["enc_on"] = True
@@ -843,7 +1004,7 @@ class FamilyLocator:
                 clear.extend(inner if isinstance(inner, list) else [inner])
             elif m.get("enc_on"):
                 # This phone encrypts. Refuse anything unencrypted in its name.
-                _LOGGER.warning("Family Locator: ignored an unencrypted message for %s", mid)
+                _LOGGER.warning("Clan Radar: ignored an unencrypted message for %s", mid)
             else:
                 clear.append(msg)
         msgs = clear
@@ -867,6 +1028,7 @@ class FamilyLocator:
                     self._set_mode(mid, MODE_MOVE)
             elif t == "status":
                 m["device_status"] = msg
+                m["device_status_at"] = int(time.time())
                 if not m.get("platform"):
                     m["platform"] = "ios" if "iOS" in msg else ("android" if "android" in msg else None)
                 changed = True
@@ -905,11 +1067,19 @@ class FamilyLocator:
             return False
         if not await self.hass.async_add_executor_job(self.db.add, mid, p):
             return False
-        if self.findmy and p["trig"] not in ("findmy", "tracker"):
-            self.findmy.on_owntracks_point(mid, p)
+        if p["trig"] not in ("findmy", "tracker"):
+            if self.findmy:
+                self.findmy.on_owntracks_point(mid, p)
+            if not p["backfilled"] or p["tst"] >= (self._ot_seen.get(mid) or {}).get("tst", 0):
+                self._ot_seen[mid] = p
+            if mid in self._app_active:
+                self._app_stop(mid)   # OwnTracks is back: the app can rest again
         prev = self.last.get(mid)
         if prev is None or p["tst"] >= prev["tst"]:
             self.last[mid] = p
+            self._stays.setdefault(mid, StayTracker()).add(p, self._stay_zones)
+        else:
+            self._stays_dirty.add(mid)   # sent late: it may change when they arrived
         self._unreachable.pop(mid, None)   # we just heard from it
         self._rechecked.pop(mid, None)
         if not p["backfilled"]:
@@ -1015,7 +1185,7 @@ class FamilyLocator:
             try:
                 rep = await self.async_driving_report(mid, weeks=1)
             except Exception:  # noqa: BLE001 - never let reporting break housekeeping
-                _LOGGER.exception("Family Locator: couldn't work out driving totals for %s", mid)
+                _LOGGER.exception("Clan Radar: couldn't work out driving totals for %s", mid)
                 continue
             self.week_stats[mid] = {**rep["weeks"][-1]["totals"], "week_start": rep["weeks"][-1]["start"]}
             async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
@@ -1082,17 +1252,62 @@ class FamilyLocator:
             })
         return out
 
+    # ---------- where they're staying, and since when (stay.py) ----------
+    def _zones(self) -> list[Zone]:
+        out = []
+        for st in self.hass.states.async_all("zone"):
+            a = st.attributes
+            if a.get("latitude") is None or a.get("longitude") is None or a.get("passive") or st.state == "unavailable":
+                continue
+            out.append(Zone(st.entity_id, float(a["latitude"]), float(a["longitude"]), float(a.get("radius", 100))))
+        return sorted(out, key=lambda z: z.id)
+
+    async def _refresh_stays(self) -> None:
+        """Work stays out again from the saved points where needed: at startup, after late points, when a place changes."""
+        zones = self._zones()
+        if zones != self._stay_zones:
+            self._stay_zones = zones
+            self._stays_dirty.update(self.members)
+        self._stays_dirty.update(mid for mid in self.last if mid not in self._stays)
+        for mid in list(self._stays_dirty):
+            self._stays_dirty.discard(mid)
+            if mid not in self.members:
+                self._stays.pop(mid, None)
+                continue
+            now = int(time.time())
+
+            def _work(mid: str = mid) -> StayTracker:
+                return replay(self.db.driving_points(mid, now - STAY_DAYS * 86400, now + 60), zones)
+
+            tracker = await self.hass.async_add_executor_job(_work)
+            last = self.last.get(mid)
+            if last and (tracker.now is None or last["tst"] > tracker.now.last):
+                tracker.add(last, zones)  # came in while we were reading
+            self._stays[mid] = tracker
+
+    def stay_since(self, mid: str) -> int | None:
+        """When they arrived where they are now."""
+        t, p = self._stays.get(mid), self.last.get(mid)
+        return t.now.since if t and t.now and p and t.now.last == p["tst"] else None
+
+    def _settled(self, mid: str, p: dict[str, Any]) -> bool:
+        """Last heard from staying somewhere, not on the way. A phone that isn't moving has nothing to report, so
+        however long it's quiet, they're still there as far as anyone knows."""
+        mph = self._mph(p)
+        if self.in_zone(p):
+            return mph < DRIVING_MPH
+        since = self.stay_since(mid)
+        return mph < 2 or (mph < 5 and since is not None and p["tst"] - since >= STOP_MINUTES * 60)
+
     # ---------- status ----------
     def status(self, mid: str) -> dict[str, Any]:
         m = self.members[mid]
         p = self.last.get(mid)
         now = time.time()
         if not p:
-            return {"status": STATUS_WAITING, "age": None}
+            return {"status": STATUS_WAITING, "age": None, "quiet": None, "since": None}
         age = now - p["tst"]
         mph = self._mph(p)
-        ds = m.get("device_status") or {}
-        ios = ds.get("iOS") or {}
         # How long a silence is normal right now. In live mode the phone reports every 10-15 s,
         # so a couple of missed minutes means it lost signal. While moving in battery-saver mode,
         # iPhones report at most every 5 min and Android every ~2 min.
@@ -1112,7 +1327,7 @@ class FamilyLocator:
         batt, _charging = self.battery(mid)
         lost = STATUS_PHONE_DEAD if batt is not None and batt <= 5 else STATUS_NO_SIGNAL
         has_app = self._companion(m)[0] is not None
-        if ios.get("locationManagerAuthorizationStatus") in (1, 2):
+        if _location_off(m, p):
             st = STATUS_LOCATION_OFF
         elif mid in self._unreachable:
             st = lost                  # we checked on the phone and it didn't answer
@@ -1135,8 +1350,14 @@ class FamilyLocator:
             st = lost                  # no Home Assistant app to check with: fall back to a long silence
         else:
             st = STATUS_STATIONARY
+        # Quiet while staying somewhere: their status stays that place until they're heard moving again.
+        # What's up with the phone is still told, as "quiet".
+        quiet = None
+        if st == lost and self._settled(mid, p):
+            quiet, st = lost, STATUS_STATIONARY
         checked = self._checked_at(mid)
-        return {"status": st, "age": int(age), "mph": round(mph, 1), "checked": int(checked) if checked else None}
+        return {"status": st, "age": int(age), "mph": round(mph, 1), "checked": int(checked) if checked else None,
+                "quiet": quiet, "since": self.stay_since(mid)}
 
     def motion(self, mid: str, now: float | None = None) -> str | None:
         """drive, drive_stopped, walk or stop right now, with stop-and-go traffic kept as a drive (movement.py)."""
@@ -1172,6 +1393,9 @@ class FamilyLocator:
             "encrypted": bool(m.get("enc_on")) and self.is_owntracks(m),
             "source": self.source_of(m),
             "source_kind": m.get("source_kind") or "owntracks",
+            "app_backup": m.get("app_backup"),
+            "app_backup_active": mid in self._app_active,
+            "held": mid in self.held,
             "findmy": self.findmy.info(mid) if self.findmy else None,
             "cfg_ver": m.get("cfg_ver", 1),
             **self.status(mid),
@@ -1188,7 +1412,7 @@ def member_device_info(m: dict[str, Any]) -> DeviceInfo:
         identifiers={(DOMAIN, m["id"])},
         name=m["name"],
         manufacturer="OwnTracks",
-        model="Family Locator member",
+        model="Clan Radar member",
         entry_type=dr.DeviceEntryType.SERVICE,
     )
 
@@ -1199,6 +1423,23 @@ def valid_card_page(path: Any) -> bool:
         isinstance(path, str) and 1 < len(path) <= 200 and path.startswith("/") and not path.startswith("//")
         and re.fullmatch(r"/[A-Za-z0-9_\-./%]*", path) is not None and not path.startswith(("/api/", "/auth/"))
     )
+
+
+# iPhone's location permission when it's off. OwnTracks sends the name; Apple's numbers are accepted too.
+_LOCATION_OFF = (1, 2, "kCLAuthorizationStatusRestricted", "kCLAuthorizationStatusDenied")
+
+
+def _location_off(m: dict[str, Any], p: dict[str, Any]) -> bool:
+    """The iPhone said location is turned off, and no newer position has come in since.
+
+    OwnTracks only sends its status when asked, so it never tells us location is back on: a position
+    recorded after the status does.
+    """
+    ds = m.get("device_status")
+    ios = ds.get("iOS") if isinstance(ds, dict) else None
+    if not isinstance(ios, dict) or ios.get("locationManagerAuthorizationStatus") not in _LOCATION_OFF:
+        return False
+    return p["tst"] <= m.get("device_status_at", 0)
 
 
 def _invite_hook_id(token: str) -> str:

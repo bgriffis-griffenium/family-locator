@@ -1,6 +1,10 @@
-"""Constants for Family Locator."""
+"""Constants for Clan Radar."""
 
 DOMAIN = "family_locator"
+# The name people see. DOMAIN stays family_locator: changing it would orphan every family's
+# settings, entities, history and phone links.
+NAME = "Clan Radar"
+OLD_NAME = "Family Locator"
 STORAGE_KEY = "family_locator.members"
 STORAGE_VERSION = 1
 DB_DIR = "family_locator"
@@ -13,6 +17,7 @@ CONF_RETENTION_DAYS = "retention_days"
 CONF_MOVE_SPEED_MPH = "move_speed_mph"
 CONF_CRASH_CHECK = "crash_check"
 CONF_SPEEDING_MPH = "speeding_mph"
+CONF_GEOCODER_URL = "geocoder_url"  # your own Nominatim-style address lookup (#78)
 CONF_PUBLIC_URL = "public_url"
 DEFAULT_RETENTION_DAYS = 90
 DEFAULT_MOVE_SPEED_MPH = 15
@@ -27,9 +32,14 @@ STATS_EVERY_SECONDS = 600   # recompute this week's driving totals at most this 
 INVITE_HOURS = 24
 STOP_MINUTES = 4            # below walking speed this long -> back to battery-saver
 STALE_MINUTES = 35          # no report this long while moving -> "no signal"
+STAY_DAYS = 30              # how far back to look for when someone arrived
 BACKFILL_SECONDS = 300      # point delivered this late -> backfilled
 WATCH_DEFAULT_MINUTES = 15
 RECHECK_SECONDS = 30 * 60   # parked and quiet this long -> wake the phone's Home Assistant app
+APP_QUIET = 15 * 60         # OwnTracks silent this long -> the Home Assistant app fills in (if it's the backup)
+APP_MOVED_M = 200           # ...and the app puts them this far from where OwnTracks last did -> switch its GPS on
+APP_PING = 5 * 60           # while the backup is on: ask the app for a fresh location this often (away from home)
+APP_PING_HOME = 30 * 60     # ...and this often at a saved place
 ANSWER_SECONDS = 5 * 60     # no answer within this -> "No signal" (or "Phone dead" if battery <= 5%)
 
 MODE_SIGNIFICANT = 1

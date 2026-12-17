@@ -121,7 +121,7 @@ async def test_person_signs_in_themselves(hass, apple):
     assert f["device"] == "dev-iphone" and f["state"] == "ok" and f["apple_id"] == "alexa@icloud.com"
     # Backup mode: OwnTracks stays the source.
     assert fl.source_of(fl.members["alexa"]) == SOURCE_OWNTRACKS
-    # The password is nowhere in what Family Locator stores.
+    # The password is nowhere in what Clan Radar stores.
     assert APPLE_PW not in json.dumps(fl.data)
     # The link is used up.
     r = await post(step="signin", apple_id="alexa@icloud.com", password=APPLE_PW)
@@ -247,12 +247,13 @@ async def test_apple_ends_the_session(hass, apple):
     await hass.async_block_till_done()
     assert fl.members["alexa"]["findmy"]["state"] == "reauth"
     assert fl.member_info("alexa")["findmy"]["state"] == "reauth"
-    # No more checks until they sign in again.
+    # No more fresh locates (they cost the iPhone battery) until it works again. The hourly retry only asks
+    # Find My for the position it already has, to be sure Find My itself answers.
     apple.expired = False
     fl.findmy._next["alexa"] = 0
     fl.findmy.tick(time.time())
     await hass.async_block_till_done()
-    assert apple.fresh == []
+    assert True not in apple.fresh
 
 
 async def test_stop_find_my(hass, apple, hass_ws_client, hass_admin_user):
