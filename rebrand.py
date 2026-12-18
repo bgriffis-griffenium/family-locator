@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Our fork's name for the app. Re-run after every merge from upstream.
+
+Swaps upstream's display name for ours in custom_components. Internal ids
+(family_locator) and links to the upstream repo are left alone. The curly
+apostrophe is deliberate: a straight one would end the JavaScript strings.
+"""
+from pathlib import Path
+
+OURS = "Marauder’s Map"
+for path in Path(__file__).parent.joinpath("custom_components").rglob("*"):
+    if path.suffix not in {".py", ".js", ".json", ".html"} or path.stat().st_size > 900_000:
+        continue
+    text = path.read_text(encoding="utf-8")
+    new = text.replace("Clan Radar map", OURS).replace("Clan Radar", OURS)
+    if new != text:
+        path.write_text(new, encoding="utf-8")
+        print(path)

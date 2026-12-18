@@ -2,19 +2,19 @@
   "config": {
     "step": {
       "user": {
-        "title": "Clan Radar",
-        "description": "Die Handys der Familie senden ihren Standort über {via} an dieses Home Assistant.\n\nFüge nach der Einrichtung Personen über die Clan Radar-Karte hinzu und schick jeder Person ihren Einrichtungslink."
+        "title": "Marauder’s Map",
+        "description": "Die Handys der Familie senden ihren Standort über {via} an dieses Home Assistant.\n\nFüge nach der Einrichtung Personen über die Marauder’s Map-Karte hinzu und schick jeder Person ihren Einrichtungslink."
       }
     },
     "abort": {
-      "already_configured": "Clan Radar ist bereits eingerichtet.",
-      "no_remote_access": "Clan Radar braucht ein Home Assistant, das von außerhalb deines Zuhauses erreichbar ist, damit Handys auch über mobile Daten ihren Standort senden können.\n\nAm einfachsten: Schalte den Fernzugriff von Home Assistant Cloud (Nabu Casa) ein. Kostenlose Alternativen: ein Cloudflare Tunnel mit eigener Domain oder Tailscale. Siehe die Einrichtungsanleitung: {guide_url}\n\nFüge Clan Radar danach erneut hinzu."
+      "already_configured": "Marauder’s Map ist bereits eingerichtet.",
+      "no_remote_access": "Marauder’s Map braucht ein Home Assistant, das von außerhalb deines Zuhauses erreichbar ist, damit Handys auch über mobile Daten ihren Standort senden können.\n\nAm einfachsten: Schalte den Fernzugriff von Home Assistant Cloud (Nabu Casa) ein. Kostenlose Alternativen: ein Cloudflare Tunnel mit eigener Domain oder Tailscale. Siehe die Einrichtungsanleitung: {guide_url}\n\nFüge Marauder’s Map danach erneut hinzu."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Clan Radar-Optionen",
+        "title": "Marauder’s Map-Optionen",
         "data": {
           "retention_days": "Standortverlauf aufbewahren (Tage)",
           "move_speed_mph": "Handys ab dieser Geschwindigkeit auf Live-Ortung umschalten (mph; 15 mph sind etwa 24 km/h)",
@@ -30,7 +30,7 @@
       "fields": {
         "member": {
           "name": "Mitglied",
-          "description": "Clan Radar-Mitglieds-ID"
+          "description": "Marauder’s Map-Mitglieds-ID"
         },
         "minutes": {
           "name": "Minuten",
@@ -44,7 +44,7 @@
       "fields": {
         "member": {
           "name": "Mitglied",
-          "description": "Clan Radar-Mitglieds-ID"
+          "description": "Marauder’s Map-Mitglieds-ID"
         }
       }
     }

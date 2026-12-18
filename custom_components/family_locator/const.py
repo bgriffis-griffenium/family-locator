@@ -1,9 +1,9 @@
-"""Constants for Clan Radar."""
+"""Constants for Marauder’s Map."""
 
 DOMAIN = "family_locator"
 # The name people see. DOMAIN stays family_locator: changing it would orphan every family's
 # settings, entities, history and phone links.
-NAME = "Clan Radar"
+NAME = "Marauder’s Map"
 OLD_NAME = "Family Locator"
 STORAGE_KEY = "family_locator.members"
 STORAGE_VERSION = 1

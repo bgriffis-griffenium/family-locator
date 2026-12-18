@@ -1,6 +1,6 @@
 {
   "domain": "family_locator",
-  "name": "Clan Radar",
+  "name": "Marauder’s Map",
   "after_dependencies": [
     "cloud",
     "zone"

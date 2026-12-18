@@ -1,4 +1,4 @@
-"""Setup wizard for Clan Radar."""
+"""Setup wizard for Marauder’s Map."""
 
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ class FamilyLocatorConfigFlow(ConfigFlow, domain=DOMAIN):
             # proxy: it works, but Home Assistant's "Internet" URL was never filled in). Ask for it (#43).
             return await self.async_step_public_url()
         if user_input is not None:
-            return self.async_create_entry(title="Clan Radar", data={})
+            return self.async_create_entry(title="Marauder’s Map", data={})
         return self.async_show_form(step_id="user", description_placeholders={"via": via})
 
     async def async_step_public_url(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -91,7 +91,7 @@ class FamilyLocatorConfigFlow(ConfigFlow, domain=DOMAIN):
             if url is None:
                 errors[CONF_PUBLIC_URL] = "bad_url"
             else:
-                return self.async_create_entry(title="Clan Radar", data={CONF_PUBLIC_URL: url})
+                return self.async_create_entry(title="Marauder’s Map", data={CONF_PUBLIC_URL: url})
         return self.async_show_form(
             step_id="public_url",
             data_schema=vol.Schema({vol.Required(CONF_PUBLIC_URL, default=(user_input or {}).get(CONF_PUBLIC_URL, "")): str}),
