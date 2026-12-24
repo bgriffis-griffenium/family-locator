@@ -108,8 +108,10 @@ FOLLOW_RADIUS_M = 100
 MOVE_CFG = {
     "monitoring": MODE_MOVE,
     "moveModeLocatorInterval": 2,   # Android: GPS fix every 2 s (fine enough to tell a crash from braking)
-    "locatorInterval": 5,           # iOS: publish at least every 5 s
-    "locatorDisplacement": 15,      # iOS: or every 15 m (about every 1-2 s at road speed)
+    # iPhone sends one point per request, about one every 1.3 s here, so anything near a point a
+    # second queues on the phone and the map falls minutes behind (upstream #123).
+    "locatorInterval": 2,         # iOS: publish at least every 2 s
+    "locatorDisplacement": 100,   # iOS: also after 100 m; less than a car covers in 2 s brings the queue back
 }
 
 
