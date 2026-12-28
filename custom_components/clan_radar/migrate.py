@@ -1,13 +1,13 @@
-"""Bring over a home that was set up before Clan Radar had its own internal name.
+"""Bring over a home that was set up before Marauder’s Map had its own internal name.
 
 Up to 0.9.1 the integration's internal id was OLD_DOMAIN below. Home Assistant can't rename a domain in
-place, so after updating, an admin adds Clan Radar once (Settings → Devices & services → Add integration),
+place, so after updating, an admin adds Marauder’s Map once (Settings → Devices & services → Add integration),
 agrees to bring the family over, and this moves everything across:
 
 - settings and options, people and their phone links (no phone has to be set up again),
 - location history, Find My sign-ins and the clanradar.net pairing,
 - entities with their history (renamed to clan_radar_…), devices, and which person each tracker belongs to,
-- the alerts made on the Clan Radar map.
+- the alerts made on the Marauder’s Map.
 
 The old setup is then removed. This file is the only place the old id is still written.
 
@@ -53,7 +53,7 @@ OLD_COMMANDS = (
     "hidden/set", "home/set", "invite", "places/set", "remove", "roads/home", "roads/match", "set_app_backup", "set_source",
     "settings/set", "sources", "things/set", "track", "travel/end", "travel/set", "watch",
 )
-REFRESH = "Clan Radar was updated. Refresh this page (Ctrl + Shift + R), or close the app and open it again"
+REFRESH = "Marauder’s Map was updated. Refresh this page (Ctrl + Shift + R), or close the app and open it again"
 
 
 @callback
@@ -236,14 +236,14 @@ def _notify_own_automations(hass: HomeAssistant, renamed: dict[str, str]) -> Non
     persistent_notification.async_create(
         hass,
         (
-            "Your family, their location history and the map's own alerts all moved over to Clan Radar's new "
+            "Your family, their location history and the map's own alerts all moved over to Marauder’s Map's new "
             "names automatically — nothing to do there.\n\n"
             "If **you** wrote any automations, scripts or dashboard cards that name the old trackers, update "
             "them to the new names:\n\n"
             f"{lines}\n\n"
             "Any other entities you used follow the same pattern: `family_locator_…` becomes `clan_radar_…`."
         ),
-        title="Clan Radar: update your own automations",
+        title="Marauder’s Map: update your own automations",
         notification_id=NOTE_ID,
     )
 
@@ -343,7 +343,7 @@ async def async_bring_back(hass: HomeAssistant) -> bool:
         except Exception:
             await hass.async_add_executor_job(_swap_back, swapped)
             raise
-    except Exception:  # noqa: BLE001 - logged; Clan Radar still starts, and offers it again
+    except Exception:  # noqa: BLE001 - logged; Marauder’s Map still starts, and offers it again
         _LOGGER.exception("Couldn't bring the family back. Nothing was lost; it's offered again under Settings")
         return False
     await _copy_saved(hass, (IDENTITY,))
@@ -380,7 +380,7 @@ async def async_after_bring_back(hass: HomeAssistant, members: dict[str, dict[st
 
 
 async def async_offer(hass: HomeAssistant, entry: ConfigEntry, declined: bool) -> None:
-    """Clan Radar is empty while a family is waiting: say so under Settings, with a button to bring it back."""
+    """Marauder’s Map is empty while a family is waiting: say so under Settings, with a button to bring it back."""
     names = await async_found_family(hass)
     if not names:
         ir.async_delete_issue(hass, DOMAIN, ISSUE_ID)

@@ -1,4 +1,4 @@
-"""Clan Radar: private family location sharing with OwnTracks."""
+"""Marauder’s Map: private family location sharing with OwnTracks."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 # The map card ships inside the integration and loads on every dashboard by itself:
 # no manual dashboard resource needed. Bump CARD_VERSION when the card changes so browsers reload it.
 CARD_URL = "/clan_radar_static/clan-radar.js"
-CARD_VERSION = "2.29.31"
+CARD_VERSION = "2.29.32"
 # The map library (MapLibre GL 4.7.1, BSD-3 licence) ships with the integration instead of coming from a CDN.
 # The card asks for it with its version in the URL, so browsers may cache these files for a long time.
 FRONTEND = Path(__file__).parent / "frontend"
@@ -58,16 +58,16 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     add_extra_js_url(hass, f"{CARD_URL}?v={CARD_VERSION}")
 
     def _member(call: ServiceCall) -> tuple[ClanRadar, str]:
-        """The member an action is for: their Clan Radar tracker (as picked in the UI) or their member id."""
+        """The member an action is for: their Marauder’s Map tracker (as picked in the UI) or their member id."""
         fl: ClanRadar | None = hass.data.get(DOMAIN)
         if not fl:
-            raise ServiceValidationError("Clan Radar isn't set up yet.")
+            raise ServiceValidationError("Marauder’s Map isn't set up yet.")
         value = str(call.data["member"]).strip()
         mid = value.removeprefix(f"device_tracker.{DOMAIN}_")
         if mid not in fl.members:
             known = ", ".join(f"{m.get('name', k)} ({k})" for k, m in fl.members.items()) or "none yet"
             raise ServiceValidationError(
-                f"No Clan Radar member '{value}'. Pick the person's Clan Radar tracker, "
+                f"No Marauder’s Map member '{value}'. Pick the person's Marauder’s Map tracker, "
                 f"or use one of these member ids: {known}."
             )
         return fl, mid
@@ -101,7 +101,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         """Check in whoever pressed the button (their own login decides who that is)."""
         fl: ClanRadar | None = hass.data.get(DOMAIN)
         if not fl:
-            raise ServiceValidationError("Clan Radar isn't set up yet.")
+            raise ServiceValidationError("Marauder’s Map isn't set up yet.")
         user = await checkin.async_active_user(hass, call.context.user_id)
         member = call.data.get("member")
         place = checkin.clean_place(call.data.get("place"))  # blank or spaces: "where the map has me", as described
@@ -173,13 +173,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not _panel_exists(hass):
             await panel_custom.async_register_panel(
                 hass, frontend_url_path=PANEL_PATH, webcomponent_name="clanradar-panel",
-                sidebar_title="Clan Radar", sidebar_icon="mdi:radar",
+                sidebar_title="Marauder’s Map", sidebar_icon="mdi:radar",
                 module_url="/clan_radar_static/clanradar-panel.js?v=3",
                 require_admin=False, embed_iframe=False,
             )
             hass.data["clan_radar_owns_panel"] = True
     except Exception:
-        _LOGGER.exception("Could not register Clan Radar sidebar; manual cards still work")
+        _LOGGER.exception("Could not register Marauder’s Map sidebar; manual cards still work")
     return True
 
 

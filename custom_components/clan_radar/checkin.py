@@ -59,7 +59,7 @@ async def async_active_user(hass: HomeAssistant, user_id: str | None) -> User | 
 
 def _person_of(fl: ClanRadar, mid: str) -> State | None:
     """The Home Assistant person this member is: the one they're linked to and nobody else. With no link,
-    the person (with a login) who uses their Clan Radar tracker, if that's exactly one login."""
+    the person (with a login) who uses their Marauder’s Map tracker, if that's exactly one login."""
     m = fl.members.get(mid)
     if not m:
         return None
@@ -86,7 +86,7 @@ def owned_members(fl: ClanRadar, user: User | None) -> list[str]:
 
 
 def member_from_action(fl: ClanRadar, value: str) -> str:
-    """The member id for what an action was given: their Clan Radar tracker (as picked in the UI, even
+    """The member id for what an action was given: their Marauder’s Map tracker (as picked in the UI, even
     after it was renamed) or the member id itself."""
     value = str(value).strip()
     if value.startswith("device_tracker."):
@@ -105,15 +105,15 @@ def resolve_member(fl: ClanRadar, user: User | None, member: str | None = None) 
     mine = owned_members(fl, user)
     if member:
         if member not in fl.members:
-            raise Refused("not_found", f"No Clan Radar member '{member}'.")
+            raise Refused("not_found", f"No Marauder’s Map member '{member}'.")
         if member not in mine:
             raise Refused("not_allowed", "You can only check yourself in.")
         return member
     if not mine:
         raise Refused(
             "not_linked",
-            "This login isn't linked to anyone in Clan Radar. Ask an admin to pick your Home Assistant "
-            "profile for your phone in Clan Radar (Phones), and to check that the profile uses your login "
+            "This login isn't linked to anyone in Marauder’s Map. Ask an admin to pick your Home Assistant "
+            "profile for your phone in Marauder’s Map (Phones), and to check that the profile uses your login "
             "(Home Assistant Settings → People).",
         )
     if len(mine) > 1:
@@ -257,7 +257,7 @@ async def async_check_in(
 
 
 def display_name(fl: ClanRadar, mid: str) -> str:
-    """The name a check-in is sent under: their name in Clan Radar, the same one the map shows, even when their
+    """The name a check-in is sent under: their name in Marauder’s Map, the same one the map shows, even when their
     Home Assistant person has another (Steve's was the server's name). It can be changed in Phones → Rename."""
     return fl.members[mid]["name"]
 
@@ -284,9 +284,9 @@ async def _async_deliver(fl: ClanRadar, mid: str, row: dict[str, Any], sender: s
         owned = {p["svc"] for p in owned_phones(fl, uid, by_hook)}
         url = f"{sub.get('page') or '/'}?member={mid}"
         payload = {
-            "title": "Clan Radar",
+            "title": "Marauder’s Map",
             "message": text,
-            "data": {"tag": f"cr_checkin_{row['id']}", "channel": "Clan Radar check-ins",
+            "data": {"tag": f"cr_checkin_{row['id']}", "channel": "Marauder’s Map check-ins",
                      "clickAction": url, "url": url},
         }
         calls += [(svc, payload) for svc in sub.get("phones", []) if svc in owned]

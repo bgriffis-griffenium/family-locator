@@ -1,10 +1,10 @@
-"""Constants for Clan Radar."""
+"""Constants for Marauder’s Map."""
 
 from hashlib import sha256
 
 DOMAIN = "clan_radar"
 # Never change DOMAIN again: existing entities, links and history use it (migrate.py moved them here once).
-NAME = "Clan Radar"
+NAME = "Marauder’s Map"
 OLD_NAME = "Family Locator"  # titles saved before the new name
 STORAGE_KEY = "clan_radar.members"
 STORAGE_VERSION = 1

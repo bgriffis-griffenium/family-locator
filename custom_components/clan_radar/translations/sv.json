@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Välkommen till Clan Radar",
+        "title": "Välkommen till Marauder’s Map",
         "description": "Skapa ett hushåll för att ansluta familjens telefoner automatiskt, eller använd din befintliga fjärråtkomst till Home Assistant. Den automatiska konfigurationen använder en valfri värdbaserad anslutningstjänst; du behöver inte öppna några portar.",
         "menu_options": {
           "relay_new": "Skapa ett hushåll (rekommenderas)",
@@ -18,12 +18,12 @@
         }
       },
       "direct": {
-        "title": "Clan Radar",
-        "description": "Familjens telefoner skickar sin plats till den här Home Assistant via: {via}.\n\nEfter installationen lägger du till personer från Clan Radar-kartan och skickar var och en sin installationslänk."
+        "title": "Marauder’s Map",
+        "description": "Familjens telefoner skickar sin plats till den här Home Assistant via: {via}.\n\nEfter installationen lägger du till personer från Marauder’s Map-kartan och skickar var och en sin installationslänk."
       },
       "relay_new": {
         "title": "Skapa ditt hushåll",
-        "description": "Ange hushållets uppgifter. Clan Radar ställer in anslutningen automatiskt. Kontots lösenord sparas inte i Home Assistant. Webbåtkomst visar aktuella positioner, via den värdbaserade tjänsten, för alla som är inloggade på hushållets konto. Slå bara på det med medlemmarnas tillåtelse; resehistorik är ett separat val.",
+        "description": "Ange hushållets uppgifter. Marauder’s Map ställer in anslutningen automatiskt. Kontots lösenord sparas inte i Home Assistant. Webbåtkomst visar aktuella positioner, via den värdbaserade tjänsten, för alla som är inloggade på hushållets konto. Slå bara på det med medlemmarnas tillåtelse; resehistorik är ett separat val.",
         "data": {
           "household_name": "Hushållets namn",
           "household_email": "E-postadress",
@@ -41,14 +41,14 @@
       },
       "bring_over": {
         "title": "Ta med din familj",
-        "description": "⚠️ **STOPP: gör först en säkerhetskopia av Home Assistant.** Gå till **Inställningar → System → Säkerhetskopior → Säkerhetskopiera nu**, vänta tills den är klar och kom sedan tillbaka hit.\n\nClan Radar hittade din familj från före uppdateringen.\n\nKryssa i rutan och skicka för att flytta allt till Clan Radar: personer med deras telefoner och länkar, platshistorik, Find My-inloggningar, platser, inställningar och varningarna som skapats på kartan. Ingen behöver ställa in sin telefon igen.\n\nEntiteterna får namn som börjar med clan_radar_… och behåller sin historik. Har du egna automationer eller paneler med de gamla namnen, uppdatera dem efteråt.",
+        "description": "⚠️ **STOPP: gör först en säkerhetskopia av Home Assistant.** Gå till **Inställningar → System → Säkerhetskopior → Säkerhetskopiera nu**, vänta tills den är klar och kom sedan tillbaka hit.\n\nMarauder’s Map hittade din familj från före uppdateringen.\n\nKryssa i rutan och skicka för att flytta allt till Marauder’s Map: personer med deras telefoner och länkar, platshistorik, Find My-inloggningar, platser, inställningar och varningarna som skapats på kartan. Ingen behöver ställa in sin telefon igen.\n\nEntiteterna får namn som börjar med clan_radar_… och behåller sin historik. Har du egna automationer eller paneler med de gamla namnen, uppdatera dem efteråt.",
         "data": {
           "backup": "Jag har gjort en säkerhetskopia och den är klar"
         }
       },
       "found": {
         "title": "Din familj finns kvar",
-        "description": "Clan Radar hittade familjen du hade tidigare: **{names}**.\n\nVill du hämta tillbaka den eller börja med en tom karta?",
+        "description": "Marauder’s Map hittade familjen du hade tidigare: **{names}**.\n\nVill du hämta tillbaka den eller börja med en tom karta?",
         "menu_options": {
           "bring_back": "Hämta tillbaka min familj",
           "start_new": "Börja om, utan dem"
@@ -63,8 +63,8 @@
       }
     },
     "abort": {
-      "already_configured": "Clan Radar är redan konfigurerat.",
-      "no_remote_access": "Clan Radar behöver att din Home Assistant går att nå utanför hemmet, så att telefoner på mobildata kan skicka sin plats.\n\nEnklast: slå på fjärråtkomst i Home Assistant Cloud (Nabu Casa). Gratis alternativ: en Cloudflare Tunnel med en egen domän, eller Tailscale. Se installationsguiden: {guide_url}\n\nLägg sedan till Clan Radar igen."
+      "already_configured": "Marauder’s Map är redan konfigurerat.",
+      "no_remote_access": "Marauder’s Map behöver att din Home Assistant går att nå utanför hemmet, så att telefoner på mobildata kan skicka sin plats.\n\nEnklast: slå på fjärråtkomst i Home Assistant Cloud (Nabu Casa). Gratis alternativ: en Cloudflare Tunnel med en egen domän, eller Tailscale. Se installationsguiden: {guide_url}\n\nLägg sedan till Marauder’s Map igen."
     },
     "error": {
       "bad_url": "Använd den fullständiga https-adress som telefonerna når utifrån, till exempel {example} (inte en IP-adress eller ett .local-namn).",
@@ -76,7 +76,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Alternativ för Clan Radar",
+        "title": "Alternativ för Marauder’s Map",
         "description": "Hantera hushållet, anslutningen och spårningsinställningarna.",
         "menu_options": {
           "relay_setup": "Konfigurera ett hushåll",
@@ -86,7 +86,7 @@
         }
       },
       "settings": {
-        "title": "Alternativ för Clan Radar",
+        "title": "Alternativ för Marauder’s Map",
         "data": {
           "retention_days": "Spara platshistorik i (dagar)",
           "move_speed_mph": "Växla telefoner till livespårning över denna hastighet (mph; 15 mph är cirka 24 km/h)",
@@ -106,7 +106,7 @@
       },
       "relay_setup": {
         "title": "Skapa ditt hushåll",
-        "description": "Ange hushållets uppgifter. Clan Radar ställer in anslutningen automatiskt. Kontots lösenord sparas inte i Home Assistant. Webbåtkomst visar aktuella positioner, via den värdbaserade tjänsten, för alla som är inloggade på hushållets konto. Slå bara på det med medlemmarnas tillåtelse; resehistorik är ett separat val.",
+        "description": "Ange hushållets uppgifter. Marauder’s Map ställer in anslutningen automatiskt. Kontots lösenord sparas inte i Home Assistant. Webbåtkomst visar aktuella positioner, via den värdbaserade tjänsten, för alla som är inloggade på hushållets konto. Slå bara på det med medlemmarnas tillåtelse; resehistorik är ett separat val.",
         "data": {
           "household_name": "Hushållets namn",
           "household_email": "E-postadress",
@@ -147,7 +147,7 @@
       "fields": {
         "member": {
           "name": "Medlem",
-          "description": "Clan Radar-medlemmens id"
+          "description": "Marauder’s Map-medlemmens id"
         },
         "minutes": {
           "name": "Minuter",
@@ -161,7 +161,7 @@
       "fields": {
         "member": {
           "name": "Medlem",
-          "description": "Clan Radar-medlemmens id"
+          "description": "Marauder’s Map-medlemmens id"
         }
       }
     },
@@ -171,7 +171,7 @@
       "fields": {
         "member": {
           "name": "Medlem",
-          "description": "Clan Radar-spårare eller medlems-ID."
+          "description": "Marauder’s Map-spårare eller medlems-ID."
         },
         "user": {
           "name": "Recorder-användare",
@@ -193,19 +193,19 @@
         },
         "member": {
           "name": "Medlem",
-          "description": "Behövs bara om ditt konto är kopplat till mer än en person i Clan Radar."
+          "description": "Behövs bara om ditt konto är kopplat till mer än en person i Marauder’s Map."
         }
       }
     }
   },
   "issues": {
     "family_found": {
-      "title": "Clan Radar är tomt, men din familj finns kvar",
+      "title": "Marauder’s Map är tomt, men din familj finns kvar",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Hämta tillbaka din familj",
-            "description": "⚠️ **STOPP: gör först en säkerhetskopia av Home Assistant.** Gå till **Inställningar → System → Säkerhetskopior → Säkerhetskopiera nu**, vänta tills den är klar och kom sedan tillbaka hit.\n\nDet här hämtar tillbaka **{names}**: telefonlänkar, platshistorik, Find My-inloggningar, adresser till sparade platser, behörigheter och varningarna som skapats på kartan. Clan Radar startar om av sig självt.\n\nDina val under Konfigurera, till exempel privat läge och hur länge historiken sparas, ingår inte. Kontrollera dem igen efteråt.",
+            "description": "⚠️ **STOPP: gör först en säkerhetskopia av Home Assistant.** Gå till **Inställningar → System → Säkerhetskopior → Säkerhetskopiera nu**, vänta tills den är klar och kom sedan tillbaka hit.\n\nDet här hämtar tillbaka **{names}**: telefonlänkar, platshistorik, Find My-inloggningar, adresser till sparade platser, behörigheter och varningarna som skapats på kartan. Marauder’s Map startar om av sig självt.\n\nDina val under Konfigurera, till exempel privat läge och hur länge historiken sparas, ingår inte. Kontrollera dem igen efteråt.",
             "data": {
               "backup": "Jag har gjort en säkerhetskopia och den är klar"
             }

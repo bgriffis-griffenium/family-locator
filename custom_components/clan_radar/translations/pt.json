@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Boas-vindas ao Clan Radar",
+        "title": "Boas-vindas ao Marauder’s Map",
         "description": "Crie uma residência para conectar automaticamente os celulares da família, ou use o acesso remoto que você já tem no Home Assistant. A configuração automática usa um serviço de conexão hospedado opcional; não é preciso abrir portas.",
         "menu_options": {
           "relay_new": "Criar uma residência (recomendado)",
@@ -18,12 +18,12 @@
         }
       },
       "direct": {
-        "title": "Clan Radar",
-        "description": "Os celulares da família vão enviar a localização para este Home Assistant por meio de: {via}.\n\nDepois da configuração, adicione pessoas pelo mapa do Clan Radar e envie para cada uma o link de configuração dela."
+        "title": "Marauder’s Map",
+        "description": "Os celulares da família vão enviar a localização para este Home Assistant por meio de: {via}.\n\nDepois da configuração, adicione pessoas pelo mapa do Marauder’s Map e envie para cada uma o link de configuração dela."
       },
       "relay_new": {
         "title": "Crie sua residência",
-        "description": "Informe os dados da sua residência. O Clan Radar configura a conexão automaticamente. A senha da sua conta não fica salva no Home Assistant. O acesso web mostra as localizações atuais, pelo serviço hospedado, a qualquer pessoa que entre na conta da sua residência. Ative só com a permissão dos membros; o histórico de viagens é uma opção à parte.",
+        "description": "Informe os dados da sua residência. O Marauder’s Map configura a conexão automaticamente. A senha da sua conta não fica salva no Home Assistant. O acesso web mostra as localizações atuais, pelo serviço hospedado, a qualquer pessoa que entre na conta da sua residência. Ative só com a permissão dos membros; o histórico de viagens é uma opção à parte.",
         "data": {
           "household_name": "Nome da residência",
           "household_email": "E-mail",
@@ -41,14 +41,14 @@
       },
       "bring_over": {
         "title": "Traga a sua família",
-        "description": "⚠️ **PARE: faça primeiro uma cópia de segurança do Home Assistant.** Vá a **Definições → Sistema → Cópias de segurança → Fazer cópia agora**, espere que termine e volte aqui.\n\nO Clan Radar encontrou a sua família de antes da atualização.\n\nMarque a caixa e envie para mudar tudo para o Clan Radar: as pessoas com os seus telemóveis e ligações, o histórico de localizações, os inícios de sessão do Find My, os locais, as definições e os alertas criados no mapa. Ninguém tem de voltar a configurar o telemóvel.\n\nAs entidades passam a chamar-se clan_radar_… e mantêm o histórico. Se tiver automatizações ou painéis seus com os nomes antigos, atualize-os depois.",
+        "description": "⚠️ **PARE: faça primeiro uma cópia de segurança do Home Assistant.** Vá a **Definições → Sistema → Cópias de segurança → Fazer cópia agora**, espere que termine e volte aqui.\n\nO Marauder’s Map encontrou a sua família de antes da atualização.\n\nMarque a caixa e envie para mudar tudo para o Marauder’s Map: as pessoas com os seus telemóveis e ligações, o histórico de localizações, os inícios de sessão do Find My, os locais, as definições e os alertas criados no mapa. Ninguém tem de voltar a configurar o telemóvel.\n\nAs entidades passam a chamar-se clan_radar_… e mantêm o histórico. Se tiver automatizações ou painéis seus com os nomes antigos, atualize-os depois.",
         "data": {
           "backup": "Fiz uma cópia de segurança e já terminou"
         }
       },
       "found": {
         "title": "A sua família ainda está aqui",
-        "description": "O Clan Radar encontrou a família que tinha antes: **{names}**.\n\nQuer recuperá-la ou começar com um mapa vazio?",
+        "description": "O Marauder’s Map encontrou a família que tinha antes: **{names}**.\n\nQuer recuperá-la ou começar com um mapa vazio?",
         "menu_options": {
           "bring_back": "Recuperar a minha família",
           "start_new": "Começar de novo, sem eles"
@@ -63,8 +63,8 @@
       }
     },
     "abort": {
-      "already_configured": "O Clan Radar já está configurado.",
-      "no_remote_access": "O Clan Radar precisa que seu Home Assistant seja acessível de fora de casa para que celulares usando dados móveis possam enviar a localização.\n\nMais fácil: ative o acesso remoto do Home Assistant Cloud (Nabu Casa). Alternativas gratuitas: um Cloudflare Tunnel com seu próprio domínio, ou Tailscale. Veja o guia de configuração: {guide_url}\n\nDepois adicione o Clan Radar de novo."
+      "already_configured": "O Marauder’s Map já está configurado.",
+      "no_remote_access": "O Marauder’s Map precisa que seu Home Assistant seja acessível de fora de casa para que celulares usando dados móveis possam enviar a localização.\n\nMais fácil: ative o acesso remoto do Home Assistant Cloud (Nabu Casa). Alternativas gratuitas: um Cloudflare Tunnel com seu próprio domínio, ou Tailscale. Veja o guia de configuração: {guide_url}\n\nDepois adicione o Marauder’s Map de novo."
     },
     "error": {
       "bad_url": "Use o endereço https completo que os celulares alcançam de fora de casa, como {example} (não um endereço IP nem um nome .local).",
@@ -76,7 +76,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Opções do Clan Radar",
+        "title": "Opções do Marauder’s Map",
         "description": "Gerencie sua residência, a conexão e as configurações de rastreamento.",
         "menu_options": {
           "relay_setup": "Configurar uma residência",
@@ -86,7 +86,7 @@
         }
       },
       "settings": {
-        "title": "Opções do Clan Radar",
+        "title": "Opções do Marauder’s Map",
         "data": {
           "retention_days": "Manter o histórico de localização por (dias)",
           "move_speed_mph": "Mudar os celulares para acompanhamento ao vivo acima desta velocidade (mph; 15 mph são cerca de 24 km/h)",
@@ -106,7 +106,7 @@
       },
       "relay_setup": {
         "title": "Crie sua residência",
-        "description": "Informe os dados da sua residência. O Clan Radar configura a conexão automaticamente. A senha da sua conta não fica salva no Home Assistant. O acesso web mostra as localizações atuais, pelo serviço hospedado, a qualquer pessoa que entre na conta da sua residência. Ative só com a permissão dos membros; o histórico de viagens é uma opção à parte.",
+        "description": "Informe os dados da sua residência. O Marauder’s Map configura a conexão automaticamente. A senha da sua conta não fica salva no Home Assistant. O acesso web mostra as localizações atuais, pelo serviço hospedado, a qualquer pessoa que entre na conta da sua residência. Ative só com a permissão dos membros; o histórico de viagens é uma opção à parte.",
         "data": {
           "household_name": "Nome da residência",
           "household_email": "E-mail",
@@ -147,7 +147,7 @@
       "fields": {
         "member": {
           "name": "Membro",
-          "description": "ID do membro no Clan Radar"
+          "description": "ID do membro no Marauder’s Map"
         },
         "minutes": {
           "name": "Minutos",
@@ -161,7 +161,7 @@
       "fields": {
         "member": {
           "name": "Membro",
-          "description": "ID do membro no Clan Radar"
+          "description": "ID do membro no Marauder’s Map"
         }
       }
     },
@@ -171,7 +171,7 @@
       "fields": {
         "member": {
           "name": "Membro",
-          "description": "Rastreador do Clan Radar ou ID do membro."
+          "description": "Rastreador do Marauder’s Map ou ID do membro."
         },
         "user": {
           "name": "Usuário do Recorder",
@@ -193,19 +193,19 @@
         },
         "member": {
           "name": "Membro",
-          "description": "Só é necessário se o seu login estiver ligado a mais de uma pessoa no Clan Radar."
+          "description": "Só é necessário se o seu login estiver ligado a mais de uma pessoa no Marauder’s Map."
         }
       }
     }
   },
   "issues": {
     "family_found": {
-      "title": "O Clan Radar está vazio, mas a sua família ainda está aqui",
+      "title": "O Marauder’s Map está vazio, mas a sua família ainda está aqui",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Recupere a sua família",
-            "description": "⚠️ **PARE: faça primeiro uma cópia de segurança do Home Assistant.** Vá a **Definições → Sistema → Cópias de segurança → Fazer cópia agora**, espere que termine e volte aqui.\n\nIsto recupera **{names}**: ligações dos telemóveis, histórico de localizações, inícios de sessão do Find My, moradas dos locais guardados, permissões e os alertas criados no mapa. O Clan Radar reinicia sozinho.\n\nAs suas escolhas em Configurar, como o modo privado e o tempo de conservação do histórico, não estão incluídas. Verifique-as depois.",
+            "description": "⚠️ **PARE: faça primeiro uma cópia de segurança do Home Assistant.** Vá a **Definições → Sistema → Cópias de segurança → Fazer cópia agora**, espere que termine e volte aqui.\n\nIsto recupera **{names}**: ligações dos telemóveis, histórico de localizações, inícios de sessão do Find My, moradas dos locais guardados, permissões e os alertas criados no mapa. O Marauder’s Map reinicia sozinho.\n\nAs suas escolhas em Configurar, como o modo privado e o tempo de conservação do histórico, não estão incluídas. Verifique-as depois.",
             "data": {
               "backup": "Fiz uma cópia de segurança e já terminou"
             }

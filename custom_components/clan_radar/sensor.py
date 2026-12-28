@@ -26,6 +26,7 @@ from .const import (
     STATUS_LOCATION_OFF,
     STATUS_NO_SIGNAL,
     STATUS_PHONE_DEAD,
+    STATUS_STATIONARY,
     STATUS_WAITING,
 )
 from .hub import ClanRadar, member_device_info
@@ -97,7 +98,7 @@ OFF_LABELS = {
     STATUS_WAITING: "Not connected yet",
 }
 MOVING = ("Driving", "Walking")
-ICONS = {"Home": "mdi:home", "Driving": "mdi:car", "Walking": "mdi:walk", "Away": "mdi:map-marker-outline"}
+ICONS = {"Home": "mdi:home", "Driving": "mdi:car", "Walking": "mdi:walk", "Here": "mdi:map-marker-check", "Away": "mdi:map-marker-outline"}
 
 
 class MemberStatus(SensorEntity, RestoreEntity):
@@ -152,6 +153,8 @@ class MemberStatus(SensorEntity, RestoreEntity):
             return "Walking"
         if st == STATUS_LIVE and self._label == "Walking" and time.time() - getattr(self, "_moved_at", 0) < 120:
             return "Walking"  # waiting to cross the road
+        if st == STATUS_STATIONARY:
+            return "Here"  # parked away from a saved place: "Here since 3:27 PM", not "Away"
         return "Away"
 
     def _refresh(self) -> None:

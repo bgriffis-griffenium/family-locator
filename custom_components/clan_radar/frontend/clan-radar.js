@@ -1,8 +1,8 @@
-// Clan Radar card v2.29.31  https://github.com/hurrell87/Clan-Radar
+// Marauder’s Map card v2.29.32  https://github.com/hurrell87/Clan-Radar
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
-  const CARD_VER = '2.29.31';
+  const CARD_VER = '2.29.32';
   const WEB_PORTAL = ['/relay/account','/account'].includes(location.pathname);
   const ASSET_ROOT = WEB_PORTAL ? location.pathname + '/assets' : '/clan_radar_static';
   // Served by the integration itself (no CDN): works without internet access to unpkg and can't be swapped out.
@@ -34,10 +34,10 @@
     'The Phones list now says when a phone has gone quiet, like \u201cNo report for 4 hr\u201d, and when no battery level comes in.',
     'A tracker now goes by its real name, like \u201cSource: Life360\u201d, also for someone who came onto the map by themselves.',
     "More updates at home: ask Android phones lying at home for a new location and battery level every 15 or 30 minutes. It's off until an admin turns it on in Settings and picks the people.",
-    'The name you typed in Clan Radar is now the one everyone sees, on the map, in check-ins and in OwnTracks. Change it in Phones \u2192 Rename.',
+    'The name you typed in Marauder’s Map is now the one everyone sees, on the map, in check-ins and in OwnTracks. Change it in Phones \u2192 Rename.',
     'Moved or zoomed the map? Leave it alone for a minute and it centers everyone again by itself. The target button still does it right away.',
     'Hide the Check in button on a card, for example a wall display: tick Hide Check in button in the card editor.',
-    'The Phones list now says when someone\u2019s Home Assistant person was deleted, so you know to remove them in Clan Radar too.',
+    'The Phones list now says when someone\u2019s Home Assistant person was deleted, so you know to remove them in Marauder’s Map too.',
     'See how far each person is from you by road, next to their name.',
     "New Year's headbands with the year on December 31 and January 1, and hearts with Cupid's arrow on Valentine's Day. Turn holidays off in Settings.",
     'Check in: tell the family where you are. Turn on Get check-ins in Settings to hear about theirs.',
@@ -58,11 +58,11 @@
     "Arrival times survive a quiet phone or Home Assistant restart.",
     "Improved Find My sign-in recovery and driving detection.",
     "Choose history duration from each person’s trips.",
-    'Clan Radar respects manually removed trackers, leaves Home Assistant administrator permissions alone, and changes only the saved place you selected.',
+    'Marauder’s Map respects manually removed trackers, leaves Home Assistant administrator permissions alone, and changes only the saved place you selected.',
     'Alerts and Saved places fold up into one line each, so there\u2019s less to scroll past. Tap one to open it.',
     'The Home Assistant app can back up OwnTracks: if OwnTracks goes quiet, the app fills in and switches its GPS on. Phones → Change source.',
     'Switch between all movement and trips only right on a person\u2019s page, without going to Settings.',
-    'Use your own address lookup server (Nominatim) instead of the public one: Settings \u2192 Devices & services \u2192 Clan Radar \u2192 Configure.',
+    'Use your own address lookup server (Nominatim) instead of the public one: Settings \u2192 Devices & services \u2192 Marauder’s Map \u2192 Configure.',
     'Holiday decorations from December 1 to 26: Christmas lights, Santa hats, and a sleigh for whoever is driving. Turn them off in Settings.',
     'Find My can stay signed in: tick Keep me signed in on the Find My link, and Apple no longer signs it out every day.',
     'Play back a trip or a drive: a dot moves along the route with the time and speed, at 10× to 120×.',
@@ -71,7 +71,7 @@
     'When a new version is out, admins see it at the top of the map with an Update button.',
     'The overview map zooms and pans by itself to keep everyone in view (card option auto_zoom).',
     'Compact layout without the title bar (card option hide_header).',
-    'Tapping a crash alert or a Find My notice opens the Clan Radar map.',
+    'Tapping a crash alert or a Find My notice opens the Marauder’s Map.',
     'Stop-and-go traffic stays Driving instead of flipping between Driving, Walking and Stopped.',
     'iPhones on Find My stay signed in: Apple\u2019s sign-in is renewed by itself instead of asking for a new link every day or two.',
     'In a driving report, tapping Speeding, Hard braking or Rapid accel now lists only the drives that had them.',
@@ -111,7 +111,7 @@
       'The battery level and charging status of an Android phone lying still could be hours old. They now update about every 15 minutes, at no extra battery use.',
       'A phone taken off its charger at home could still count as charging for hours. If it also has the Home Assistant app, the charging status now follows that app too.',
       'The alert for not arriving at a place by a certain time showed the wrong help text. It now says when it really alerts.']],
-    ['0.9.8.14', ['Coming home could mark someone as left for a moment when their phone also has the Home Assistant app.', 'One broken location from a phone could stop Clan Radar from starting.', 'Playing a trip could start hours before it. It now starts when they left.']],
+    ['0.9.8.14', ['Coming home could mark someone as left for a moment when their phone also has the Home Assistant app.', 'One broken location from a phone could stop Marauder’s Map from starting.', 'Playing a trip could start hours before it. It now starts when they left.']],
     ['0.9.8.13', ['Tapping someone\u2019s live trip showed all their trips when Show all movement was on. It now shows only the drive they\u2019re on.', 'Dotted lines from older drives no longer show with a live trip.']],
     ['0.9.8.12', ['Adding a tag or tracker now says what to do first: add it to Home Assistant with its own integration, then pick it here.']],
     ['0.9.8.11', ['Someone at a house could show the house next door\u2019s number when that house\u2019s address point was closer. The address now goes by the house they are in.']],
@@ -123,18 +123,18 @@
     ['0.9.8.3', ['Turn off in the Christmas greeting sat right against the text.']],
     ['0.9.8.2', ['A crash alert might not have reached an iPhone if the person had a very long name.']],
     ['0.9.8.1', ['In other languages, most of the setup and Configure screens were in English.']],
-    ['0.9.8', ['Icons could go missing all over Home Assistant while Clan Radar was running.', 'Someone marked as a kid when they were added couldn\u2019t be changed afterwards.', 'An alert you had just changed showed its old settings until you reloaded the page.']],
+    ['0.9.8', ['Icons could go missing all over Home Assistant while Marauder’s Map was running.', 'Someone marked as a kid when they were added couldn\u2019t be changed afterwards.', 'An alert you had just changed showed its old settings until you reloaded the page.']],
     ['0.9.7', ['A page left open from before the new name said "Unknown command" for everything. It now says to refresh the page.']],
     ['0.9.6', ['iPhones that fell minutes behind while driving stayed behind. They now get settings that let them catch up.']],
     ['0.9.5', ['Right after an update, the map could stay basic: no satellite or 3D, no holiday lights, and trips drawn for everyone. The full map now loads by itself.']],
-    ['0.9.4', ['Uninstalled the old version first? Clan Radar finds your family and can bring it back.']],
+    ['0.9.4', ['Uninstalled the old version first? Marauder’s Map finds your family and can bring it back.']],
     ['0.9.3', ['Bring your family over stopped partway on Home Assistant 2026.12 and left the family offline.']],
     ['0.9.1', ['After an update, phones and wall tablets could keep showing the old map. It now refreshes itself.']],
     ['0.9.0', ['After a restart, the map could show a looked-up address instead of the one you saved for a place.']],
     ['0.8.21', ['In other languages, some texts still had the old name and a few were in English.']],
     ['0.8.20', ['iPhones could fall minutes behind on the map while driving, and show "No signal" although they were still reporting.']],
     ['0.8.19', ['The sensor for how far someone drove this week was in miles even when Home Assistant uses kilometres.']],
-    ['0.8.18', ['The update banner recognises both Clan Radar and Family Locator update entities.', 'Dashboards still named Family Locator now show Clan Radar; your own title stays as it was.']],
+    ['0.8.18', ['The update banner recognises both Marauder’s Map and Family Locator update entities.', 'Dashboards still named Family Locator now show Marauder’s Map; your own title stays as it was.']],
     ["0.12.10", ["When your own address or road server is off, admins are told why street names or road lines are missing."]],
     ["0.12.9", ["Private mode keeps your configured local road server working."]],
     ['0.12.8', ['Hosted setup no longer sends saved-place coordinates in readable configuration.']],
@@ -239,16 +239,16 @@
   const seenAt = (st) => (st && st.attributes && ((!FL_STATUS[st.attributes.status] && st.attributes.last_checked) || st.attributes.last_seen)) || (st && st.last_updated);
   const FL_STATUS_EN = { no_signal: 'No signal', phone_dead: 'Phone off or battery dead', location_off: 'Location turned off', waiting_for_phone: 'Waiting for phone to connect' };
   const FL_STATUS = new Proxy(FL_STATUS_EN, { get: (o, k) => (o[k] == null ? undefined : tr(o[k])) });
-  // A person with a Clan Radar phone is placed by that phone only. Without this, a second
+  // A person with a Marauder’s Map phone is placed by that phone only. Without this, a second
   // tracker (like the Home Assistant app still sharing location) makes them jump between spots.
-  // flOwners maps a Home Assistant person to their Clan Radar tracker, even when that tracker
+  // flOwners maps a Home Assistant person to their Marauder’s Map tracker, even when that tracker
   // was never added to the person in Home Assistant, so nobody shows up twice (#13).
   let flOwners = {}, flOwnersKey = '';
   let flCache = { src: null, key: null, out: null };
   // Trackers that wait because the person's other tracker moved more recently (device_tracker.py): their status
-  // attributes stand still, so the live ones come from Clan Radar's own list.
+  // attributes stand still, so the live ones come from Marauder’s Map's own list.
   let flHeld = {}, flHeldKey = '';
-  // The name typed in Clan Radar is the one everyone sees, also for someone linked to a Home Assistant person with
+  // The name typed in Marauder’s Map is the one everyone sees, also for someone linked to a Home Assistant person with
   // another name (Steve: linked to the admin's person, the map showed the server's name).
   let flNames = {};
   const setFlHeld = (list) => {
@@ -415,7 +415,7 @@
     }
     return age > 300 ? 'stop' : r.kind;
   }
-  // A tracker's "speed" in m/s, only from trackers known to report m/s: Clan Radar's own and the
+  // A tracker's "speed" in m/s, only from trackers known to report m/s: Marauder’s Map's own and the
   // Home Assistant app. Others (Traccar, car integrations...) use km/h, mph or knots, so a 44 km/h
   // reading would show as 99 mph. For those, speed is worked out from movement instead.
   const speedMs = (h, eid) => {
@@ -930,7 +930,7 @@
   const ANY_PLACE = 'any';
   const ANY_TYPES = ['arrive', 'leave', 'arrive_leave'];
   // True while a place has no day off (school holidays): days_off.py keeps them in this state, in the home's own time. No
-  // state means none saved or Clan Radar isn't running, and then the alert goes off as usual.
+  // state means none saved or Marauder’s Map isn't running, and then the alert goes off as usual.
   const NOT_A_DAY_OFF = (zone) => ({ condition: 'template', value_template: "{% set t = now().strftime('%Y-%m-%dT%H:%M') %}{{ (state_attr('clan_radar.days_off', 'places') or {}).get('" + zone + "', []) | selectattr('start', 'le', t) | selectattr('end', 'gt', t) | list | count == 0 }}" });
   // A notification tag Apple accepts: 64 bytes at most, or the notification never arrives on an iPhone (#142). A longer one
   // keeps its start and gets a fingerprint of all of it, so two long ids can't share a tag (as notice_tag in const.py does).
@@ -986,12 +986,12 @@
     const want = focus || new URLSearchParams(search || '').get('person') || (prefOpen && prefOpen !== 'everyone' ? prefOpen : null);
     return { member: null, person: want ? (want.startsWith('person.') ? want : 'person.' + want) : null };
   }
-  // A notification for a check-in opens the card with ?member=<Clan Radar member id>.
+  // A notification for a check-in opens the card with ?member=<Marauder’s Map member id>.
   function urlMember(search) {
     const v = new URLSearchParams(search || '').get('member');
     return v && /^[a-z0-9_]{1,512}$/.test(v) ? v : null;  // a 60-letter name can make a long id (张 → zhang_)
   }
-  // Does this map entry (a person, or a tracker shown on its own) show this Clan Radar member?
+  // Does this map entry (a person, or a tracker shown on its own) show this Marauder’s Map member?
   // m: the member from clan_radar/members; trk: their tracker's entity id; states: Home Assistant states.
   // A member linked to a person belongs to that person only, as on the server (checkin.owner_user_id),
   // even if another person also lists their tracker.
@@ -1021,12 +1021,12 @@
   /* ---------- end of check-in helpers ---------- */
 
   /* ---------- address + business names: the public OpenStreetMap lookup, or the family's own server ---------- */
-  // null until Clan Radar says what may be used: nothing public is asked before that, so a family in private mode or
+  // null until Marauder’s Map says what may be used: nothing public is asked before that, so a family in private mode or
   // with its own address server never has a coordinate sent to a public one.
   let geoOwn = null, ownRoads = null, privateMode = null, geoWS = null, geoKnown;
   const geoReady = new Promise((r) => { geoKnown = r; });
   const setGeo = (own, roads, priv, callWS) => { geoOwn = !!own; ownRoads = roads === true; privateMode = priv !== false || typeof roads !== "boolean"; geoWS = callWS; geoKnown(); };
-  // The family's own road / address server is down: the map says so (see _downBanner). Only Clan Radar decides that
+  // The family's own road / address server is down: the map says so (see _downBanner). Only Marauder’s Map decides that
   // (one failed lookup is often just a blip); an answer here clears it straight away.
   const svcDown = { roads: false, geocoder: false };
   const noteUp = (what) => { svcDown[what] = false; };
@@ -1156,7 +1156,7 @@
   // The form is picking a spot on the map: a new or edited place, or a spot kept only in a one-time alert.
   const picksSpot = (f) => !!f && (f.kind === 'place' || (f.kind === 'alert' && f.often === 'once' && f.zone === 'spot'));
 
-  /* ---------------- Clan Radar page ---------------- */
+  /* ---------------- Marauder’s Map page ---------------- */
   const PM_CSS = `
   :host{display:block;height:100%}
   :host([full-page]){height:auto;min-width:0;width:100%}
@@ -1561,8 +1561,8 @@
       this._markers = {};
       this._pins = {};
       this._persons = [];
-      this._me = null;        // what this login may see and do (from Clan Radar)
-      this._hidden = [];      // people an admin hid from the map (from Clan Radar)
+      this._me = null;        // what this login may see and do (from Marauder’s Map)
+      this._hidden = [];      // people an admin hid from the map (from Marauder’s Map)
       this._meReady = false;
       this._followTrail = false;
       this._resetFrame();
@@ -1974,7 +1974,7 @@
       </style>
       <div class="bg"><div class="box" role="dialog" aria-modal="true" aria-labelledby="t">
         <h2 id="t">🎄 ${tr('A holiday update')}</h2>
-        <div>${tr('Every year from December 1 to December 26, Clan Radar dresses up for the holidays:')}</div>
+        <div>${tr('Every year from December 1 to December 26, Marauder’s Map dresses up for the holidays:')}</div>
         <ul><li>${tr('Christmas lights twinkle around the map.')}</li>
         <li>${tr('Everyone on the map wears a Santa hat.')}</li>
         <li>${tr("Whoever is driving turns into Santa's sleigh. Their name stays under it, so you always know who it is.")}</li>
@@ -2012,7 +2012,7 @@
     // Migrate only the old default; a family's custom dashboard title is theirs to keep.
     _title() {
       const t = this._config.title;
-      return t && t !== 'Family Locator' ? t : tr('Clan Radar');
+      return t && t !== 'Family Locator' ? t : tr('Marauder’s Map');
     }
 
     _update_info() {
@@ -2023,7 +2023,7 @@
       return { installed: a.installed_version, latest: a.latest_version, update: st.state === 'on', url: a.release_url, summary: a.release_summary, entity: st.entity_id };
     }
 
-    // A new Clan Radar version is out: say so at the top of the map for the people who can install it
+    // A new Marauder’s Map version is out: say so at the top of the map for the people who can install it
     // (admins), with what's new and an Update button. "Later" hides it until the next version.
     _updateBanner() {
       if (this._config?.hide_update_notification === true || !this._isAdmin()) return '';
@@ -2032,7 +2032,7 @@
       let later = null;
       try { later = localStorage.getItem('cr.update.later'); } catch (e) { /* private mode */ }
       if (later === u.latest) return '';
-      return `<div class="updbar"><ha-icon icon="mdi:arrow-up-circle"></ha-icon><div class="t"><b>${esc(tr('Clan Radar {v} is available', { v: String(u.latest).replace(/^v/, '') }))}</b>`
+      return `<div class="updbar"><ha-icon icon="mdi:arrow-up-circle"></ha-icon><div class="t"><b>${esc(tr('Marauder’s Map {v} is available', { v: String(u.latest).replace(/^v/, '') }))}</b>`
         + `<span>${esc(tr('You have {v}.', { v: String(u.installed || '').replace(/^v/, '') }))} <button class="lnk" data-act="upd-news">${esc(tr("What's new"))}</button></span></div>`
         + `<button class="btn small" data-act="upd-open">${esc(tr('Update'))}</button><button class="btn small ghost" data-act="upd-later">${esc(tr('Later'))}</button></div>`;
     }
@@ -2080,7 +2080,7 @@
         ${this._walksHtml()}
         ${this._ciSettingsHtml()}
         ${this._speedingHtml()}
-        ${this._isAdmin() ? `<div class="hint" style="margin-top:14px">${tr('Other family-wide settings (how long history is kept, the crash check, when phones switch to live tracking) are in Home Assistant: Settings → Devices & services → Clan Radar → Configure.')}</div>` : ''}`;
+        ${this._isAdmin() ? `<div class="hint" style="margin-top:14px">${tr('Other family-wide settings (how long history is kept, the crash check, when phones switch to live tracking) are in Home Assistant: Settings → Devices & services → Marauder’s Map → Configure.')}</div>` : ''}`;
     }
 
     _privateHtml() {
@@ -2110,7 +2110,7 @@
       </style>
       <div class="bg"><div class="box" role="dialog" aria-modal="true" aria-labelledby="t">
         <h2 id="t">🔒 ${tr('Turn on private mode?')}</h2>
-        <div>${tr("Clan Radar will stop sending your family's locations to the public services that draw trips along roads and look up addresses. This is for the whole family:")}</div>
+        <div>${tr("Marauder’s Map will stop sending your family's locations to the public services that draw trips along roads and look up addresses. This is for the whole family:")}</div>
         <ul>${ownRoads ? `<li>${tr("Trip lines and the drive home keep working, because you use your own road server.")}</li>` : `<li>${tr('Trips are drawn as the phone recorded them, so corners can look cut off.')}</li><li>${tr("Drive time and miles home by road aren't shown.")}</li>`}
         <li>${own ? tr('Street names keep working, because you use your own address server.') : tr("Street names aren't looked up, and you can't search for an address. Saved places still show their names.")}</li></ul>
         <div>${tr('Map pictures still come from public map companies, which can see the area you look at. Notifications still go through Apple or Google.')}</div>
@@ -2200,7 +2200,7 @@
     _homeUpdAsk() {
       this._askFirst('_homeUpdHost', `
         <h2 id="t">🔋 ${tr('Turn on more updates at home?')}</h2>
-        <div>${tr("A phone lying still says little, to save battery. With this on, Clan Radar asks the phones you pick for a new location, battery level and charging status every 15 or 30 minutes while that person is at home.")}</div>
+        <div>${tr("A phone lying still says little, to save battery. With this on, Marauder’s Map asks the phones you pick for a new location, battery level and charging status every 15 or 30 minutes while that person is at home.")}</div>
         <ul><li><b>${tr('It uses more battery on the phones you pick.')}</b> ${tr("The others stay as they are, and nothing changes away from home.")}</li>
         <li>${tr("It only works with OwnTracks on Android. Apple decides when a parked iPhone may send something, so iPhones can't be picked.")}</li>
         <li>${tr('Updates can still come late while a phone is asleep. On each phone you pick, set:')} ${tr('Settings &rarr; Apps &rarr; OwnTracks &rarr; Battery &rarr; <b>Unrestricted</b>.')}</li></ul>
@@ -2321,7 +2321,7 @@
         <details class="faq" style="margin-top:6px"><summary>${tr('How speeding is checked')}</summary><div class="hint">
           <p>${tr('Each phone measures its own speed with GPS and sends it with every location. Nothing in the car is needed.')}</p>
           <p>${tr('It counts as speeding when someone drives at {speed} or faster for 10 seconds or more. Dropping under it for less than 30 seconds still counts as the same stretch, so one fast stretch is one event.', { speed: esc(this._speedingText()) })}</p>
-          <p>${tr('Clan Radar doesn’t know the speed limit of each road. It’s one speed for every road, so pick one that suits the roads your family drives: 70 mph (113 km/h) catches going well over a 55 or 65 mph highway, 80 mph (129 km/h) only very fast driving.')}</p>
+          <p>${tr('Marauder’s Map doesn’t know the speed limit of each road. It’s one speed for every road, so pick one that suits the roads your family drives: 70 mph (113 km/h) catches going well over a 55 or 65 mph highway, 80 mph (129 km/h) only very fast driving.')}</p>
           <p>${tr('Speeding is only checked while someone is driving, so a GPS glitch at home can’t count against anyone. While they drive, phones report about every 35 seconds or more often; a very short burst between two reports can be missed.')}</p>
           <p>${tr('Each speeding stretch shows in that person’s driving report, with a marker on the map where it happened, and sends a speeding alert to anyone who set one up (Alerts → New alert → Is speeding).')}</p>
           <p>${tr('Changing the speed applies to speeding alerts straight away, and to driving reports the next time they’re opened, older weeks included.')}</p>
@@ -2404,7 +2404,7 @@
         map.addControl(new ml.AttributionControl({ compact: true }), 'bottom-right');
         this._ml = ml;
         this._mapObj = map;
-        map.on('error', (e) => console.warn('Clan Radar map:', e && e.error ? e.error.message : e));
+        map.on('error', (e) => console.warn('Marauder’s Map:', e && e.error ? e.error.message : e));
         // Not 'load': that waits for every map server, so one that's down (like the 3D buildings) left the map empty.
         map.once('style.load', () => {
           const lay = { 'line-join': 'round', 'line-cap': 'round' };
@@ -2969,7 +2969,7 @@
       this._recallAddresses();
       let failed = false;
       const revision = this._flRevision || 0;
-      // Admins: tell Clan Radar which page the card is on, so tapped notifications open it.
+      // Admins: tell Marauder’s Map which page the card is on, so tapped notifications open it.
       const page = h.user && h.user.is_admin ? (location.pathname || '').split('?')[0] : '';
       h.callWS(page.length > 1 ? { type: 'clan_radar/members', page } : { type: 'clan_radar/members' }).then((r) => { if (revision !== (this._flRevision || 0)) return; setGeo(r.own_geocoder, r.own_roads, r.private_mode, (m) => this._hass.callWS(m)); if (privateMode && !ownRoads) this._drive = {}; if (!WEB_PORTAL) setDown(r.down); else setDown([]); this._personHomes = WEB_PORTAL ? {} : r.person_homes || {}; this._fl = r.members || []; setFlHeld(this._fl); this._flOk = true; this._me = r.me || null; this._hidden = r.hidden || []; this._colors = r.colors || {}; this._things = r.things || []; this._settings = r.settings || this._settings || null; this._srcNames = r.source_names || {}; this._homeUpd = r.home_updates || null; this._walks = r.walks || null; this._ownPhones = r.my_phones || []; this._famPhones = WEB_PORTAL ? [] : r.family_phones || []; this._places = r.places || {}; this._daysOff = WEB_PORTAL ? null : r.days_off || null; this._oneTime = WEB_PORTAL ? null : r.one_time || null; setGeoFixes(r.address_fixes); this._keepAddresses(); this._flOwners(); this._ciGot(r); this._freshCard(r.card); })
         .catch(() => { this._flOk = false; failed = true; privateMode = true; ownRoads = false; setDown([]); this._personHomes = {}; })
@@ -2979,7 +2979,7 @@
           this._sig = ''; this._update(); });
     }
 
-    /* ---------- permissions (an admin sets them per login; Clan Radar enforces them too) ---------- */
+    /* ---------- permissions (an admin sets them per login; Marauder’s Map enforces them too) ---------- */
     _uid() { return this._hass.user && this._hass.user.id; }
     _realAdmin() { return !!(this._hass.user && this._hass.user.is_admin); }
     _isOwn(pid) {
@@ -3021,7 +3021,7 @@
       if (mid) this._hass.callWS({ type: 'clan_radar/watch', member: mid, minutes: 15 }).catch(() => {});
     }
 
-    // The Clan Radar tracker of a member. Found by its member_id, since Home Assistant may have
+    // The Marauder’s Map tracker of a member. Found by its member_id, since Home Assistant may have
     // given it a different entity id (for example _2 after a person was removed and added again).
     _flTrkOf(mid) {
       const st = (this._raw || this._hass).states;
@@ -3037,7 +3037,7 @@
       return this._trkMap[mid] || 'device_tracker.clan_radar_' + mid;
     }
 
-    // Which Home Assistant person each Clan Radar phone belongs to, so a person and their phone
+    // Which Home Assistant person each Marauder’s Map phone belongs to, so a person and their phone
     // show up once, not twice (#13). Uses the profile chosen when they were added. For phones added
     // without one, a person with the same first name counts, if exactly one matches.
     _flOwners() {
@@ -3429,7 +3429,7 @@
             if (spot && this._mapReady) this._mapObj.flyTo({ center: [spot.lon, spot.lat], zoom: 17 });
           } else setTimeout(close, 1800);
         } catch (err) {
-          console.warn('Clan Radar: after checking in', err);  // eslint-disable-line no-console
+          console.warn('Marauder’s Map: after checking in', err);  // eslint-disable-line no-console
           setTimeout(close, 1800);
         }
       });
@@ -3456,7 +3456,7 @@
       const h = this._hass, s = h.states[pid], a = s.attributes, zone = this._homeOf(pid), home = h.states[zone];
       if (!home || home.attributes.latitude == null || a.latitude == null || this._statusOf(pid).atHome) return;
       const ft = h.states[this._trk(pid)];
-      if (ft && ft.attributes.member_id) return; // Clan Radar works this out on the server
+      if (ft && ft.attributes.member_id) return; // Marauder’s Map works this out on the server
       this._drive = this._drive || {};
       const key = zone + ':' + home.attributes.latitude + ',' + home.attributes.longitude + ':' + (+a.latitude).toFixed(3) + ',' + (+a.longitude).toFixed(3);
       const cur = this._drive[pid];
@@ -3532,7 +3532,7 @@
       return out;
     }
 
-    // Clan Radar phones: points stored by the time the phone recorded them (offline stretches backfill).
+    // Marauder’s Map phones: points stored by the time the phone recorded them (offline stretches backfill).
     async _fetchHist(trk, pid) {
       const h = this._hass, st = h.states[trk];
       if (!st || !st.attributes.member_id) return this._fetchRec(trk, this._hoursOf(pid));
@@ -3554,7 +3554,7 @@
         }
         fl.push(p);
       }
-      // Before this phone joined Clan Radar, use the person's older tracker for the rest of the window.
+      // Before this phone joined Marauder’s Map, use the person's older tracker for the rest of the window.
       let old = { pts: [], geo: [] };
       const a = pid && h.states[pid] ? h.states[pid].attributes : {};
       const prev = (a.device_trackers || []).find((t) => t !== trk && h.states[t] && h.states[t].attributes.source_type === 'gps');
@@ -4034,7 +4034,7 @@
       }).join('') + once;
     }
 
-    // Alerts that go off once (one_time.py). Clan Radar keeps and sends these itself, so they aren't automations.
+    // Alerts that go off once (one_time.py). Marauder’s Map keeps and sends these itself, so they aren't automations.
     _onceHtml(which) {
       const uid = this._hass.user && this._hass.user.id;
       return (this._oneTime || []).filter((m) => (which === 'others' ? m.owner !== uid && !(m.subs || {})[uid] : m.owner === uid || !!(m.subs || {})[uid])).map((m) => {
@@ -4165,7 +4165,7 @@
       return labels.includes('kid') || (!!this._kidId && labels.includes(this._kidId));
     }
 
-    // Marked as a kid: with the Kid label on their person, or when they were added to Clan Radar (#140).
+    // Marked as a kid: with the Kid label on their person, or when they were added to Marauder’s Map (#140).
     _isKid(pid) {
       const m = (this._fl || []).find((x) => x.id === this._flMemberOf(pid));
       return this._isKidPerson(pid) || !!(m && m.kid);
@@ -4247,7 +4247,7 @@
       let mode = 'single', tag = id;
       const vars = { cr_rule: r };
       if (r.type === 'speeding') {
-        // Fired by Clan Radar once per speeding stretch (see "How speeding is checked" in ⋮ → Settings).
+        // Fired by Marauder’s Map once per speeding stretch (see "How speeding is checked" in ⋮ → Settings).
         triggers = [{ trigger: 'event', event_type: 'clan_radar_driving_event', event_data: { kind: 'speeding' } }];
         // Read the event's data defensively: a manual test run (Run actions) has no event (#46).
         const EVD = "(trigger.get('event').data if trigger.get('event') else {})";
@@ -4307,7 +4307,7 @@
       const open = r.open || (location.pathname || '/').split('?')[0] || '/';
       const send = (message) => phones.map((svc) => ({
         action: 'notify.' + svc,
-        data: { title: 'Clan Radar', message, data: { tag, clickAction: open, url: open, priority: 'high', ttl: 0, channel: 'Clan Radar alerts' } },
+        data: { title: 'Marauder’s Map', message, data: { tag, clickAction: open, url: open, priority: 'high', ttl: 0, channel: 'Marauder’s Map alerts' } },
       }));
       const actions = perPerson
         ? [{ repeat: { for_each: people, sequence: [{ condition: 'template', value_template: perPerson.there }, ...send(perPerson.msg)] } }]
@@ -4315,7 +4315,7 @@
       return {
         id,
         alias: 'Family Alert: ' + this._ruleText(r),
-        description: 'Made on the Clan Radar page. Only notifies the phones picked by the person who set it up.',
+        description: 'Made on the Marauder’s Map page. Only notifies the phones picked by the person who set it up.',
         mode,
         variables: vars,
         triggers,
@@ -5028,7 +5028,7 @@
         if (!url) return;
         if (act.endsWith('share') && typeof navigator.share === 'function') {
           try {
-            await navigator.share({ title: tr('Join Clan Radar'), url });
+            await navigator.share({ title: tr('Join Marauder’s Map'), url });
             return;
           } catch (e) { if (e && e.name === 'AbortError') return; }
         }
@@ -5285,7 +5285,7 @@
         const ent = h.entities && h.entities[pid];
         try {
           // The label goes on their person. Without one that can carry it, or to undo what was ticked when they were
-          // added, it's kept with their phone in Clan Radar.
+          // added, it's kept with their phone in Marauder’s Map.
           const onPerson = pid.startsWith('person.') && !!ent;
           if (member && (makeKid ? !onPerson : member.kid)) {
             await h.callWS({ type: 'clan_radar/update', member: member.id, kid: makeKid });
@@ -5391,7 +5391,7 @@
         const admin = this._isAdmin();
         if (this._flash && !this._flashT) this._flashT = setTimeout(() => { this._flash = null; this._flashT = null; this._sig = ''; this._update(); }, 10000);
         const hol = this._holiday();
-        const greet = hol ? `<div class="xmasline hol-${hol}">${hol === 'newyear' ? '🎉' : hol === 'valentine' ? '💘' : '🎄'} <span>${hol === 'newyear' ? tr('Happy New Year from Clan Radar!') : hol === 'valentine' ? tr("Happy Valentine's Day from Clan Radar!") : tr('Happy Holidays from Clan Radar!')}</span><button class="lnk" data-act="holiday-off">${tr('Turn off')}</button></div>` : '';
+        const greet = hol ? `<div class="xmasline hol-${hol}">${hol === 'newyear' ? '🎉' : hol === 'valentine' ? '💘' : '🎄'} <span>${hol === 'newyear' ? tr('Happy New Year from Marauder’s Map!') : hol === 'valentine' ? tr("Happy Valentine's Day from Marauder’s Map!") : tr('Happy Holidays from Marauder’s Map!')}</span><button class="lnk" data-act="holiday-off">${tr('Turn off')}</button></div>` : '';
         side.innerHTML = this._downBanner() + this._updateBanner() + greet + this._ciButtonHtml() + `<div class="sec people-heading">${tr('People')}</div>${this._peopleHtml()}${admin ? this._hiddenHtml() : ''}`
           + (this._flash ? `<div class="msg flashmsg">${esc(this._flash)}</div>` : '')
           + (admin ? this._foldHtml('openAlerts', tr('Alerts'), this._alertsSum(), () => {
@@ -5437,13 +5437,13 @@
         const ms = tState ? speedMs(h, trk) : null;
         if (has && ms != null && ageMin < 15) {
           const mph = +ms * 2.23694;
-          chips.push(`<span class="chip ${mph >= 5 ? 'moving' : ''}"><ha-icon icon="${mph >= 5 ? 'mdi:speedometer' : 'mdi:map-marker'}"></ha-icon>${mph >= 1 ? spd(mph) + ' ' + spdU() : tr('Stopped')}</span>`);
+          chips.push(`<span class="chip ${mph >= 5 ? 'moving' : ''}"><ha-icon icon="${mph >= 5 ? 'mdi:speedometer' : 'mdi:map-marker'}"></ha-icon>${mph >= 1 ? spd(mph) + ' ' + spdU() : tr('Here')}</span>`);
         }
         // How far they are from whoever's looking takes the place of "from home", except on their own entry and for a login
         // that has no place of its own (a wall display): there "from home" stays.
         const viewer = this._mePos();
         if (!(viewer && viewer.id !== id) && !WEB_PORTAL && !(privateMode && !ownRoads) && has && home && !atHome && home.attributes.latitude != null) {
-          // Distance home by road: from Clan Radar when it has it, else worked out here. Never a straight line.
+          // Distance home by road: from Marauder’s Map when it has it, else worked out here. Never a straight line.
           const fa = tState && tState.attributes;
           const dr = fa && fa.drive_home_miles != null ? { mi: +fa.drive_home_miles, min: +fa.drive_home_minutes } : this._drive && this._drive[id];
           if (dr && dr.mi != null) chips.push(`<span class="chip"><ha-icon icon="mdi:car"></ha-icon>${tr('{dist} · {time} from home', { dist: dist(dr.mi), time: fmtDur(dr.min * 60000) })}</span>`);
@@ -5482,7 +5482,7 @@
         const addr = addrTxt ? `<div class="addr"><ha-icon icon="mdi:map-marker-outline"></ha-icon><span>${esc(addrTxt)}</span></div>` : '';
         const flm = tState && tState.attributes.member_id;
         const help = flm ? (tState.attributes.status === 'waiting_for_phone' ? `<div class="help">${tr('Waiting for their phone to connect. Send them a setup link from the Phones section below.')}</div>` : '')
-          : has ? '' : '<div class="help">' + tr("Location isn't on for this phone yet. Send them a Clan Radar setup link from the Phones section below.")
+          : has ? '' : '<div class="help">' + tr("Location isn't on for this phone yet. Send them a Marauder’s Map setup link from the Phones section below.")
             + (this._isAdmin() && this._flOk ? ' ' + tr('Not someone you track? Tap them and choose Hide from map.') : '') + '</div>';
         return `<button class="person ${cls}" data-person="${esc(id)}">${this._avatar(id)}<div class="info"><div class="row1"><span class="nm">${esc(name)}</span><span class="st">${esc(status)}</span></div>${addr}<div class="chips">${chips.join('')}</div>${help}</div></button>`;
       }).join('');
@@ -5520,15 +5520,15 @@
       }
       if (fls) cls = 'off';
       else if (moving) cls = 'drive';
-      // When they arrived, from Clan Radar: it doesn't start over when the phone goes quiet or Home Assistant restarts.
+      // When they arrived, from Marauder’s Map: it doesn't start over when the phone goes quiet or Home Assistant restarts.
       const webMember = WEB_PORTAL && (this._fl || []).find((m) => m.id === this._flMemberOf(id));
       const at = !fls && !moving && ((tState && tState.attributes.since) || (webMember && webMember.since));
       const arrival = typeof at === 'number' ? at * 1000 : (at ? new Date(at).getTime() : null);
       return { status, cls, fls, has, moving, mph, trk, tState, atHome, travel, since: Number.isFinite(arrival) ? arrival : null };
     }
 
-    // The place that counts as Home for someone (their own, or travel mode's), from their Clan Radar tracker.
-    // People Clan Radar doesn't track (say, with the Home Assistant app) have theirs kept under their person.
+    // The place that counts as Home for someone (their own, or travel mode's), from their Marauder’s Map tracker.
+    // People Marauder’s Map doesn't track (say, with the Home Assistant app) have theirs kept under their person.
     _homeOf(id) {
       if (WEB_PORTAL) return 'zone.home';
       const t = this._trk(id), st = t && this._hass.states[t];
@@ -5592,7 +5592,7 @@
         const ro = this._phoneOpen === m.id || again || del;
         return `<div class="ph ${ro ? 'open' : ''}">
           <button class="phr" data-act="fl-row" data-id="${esc(m.id)}"><span class="dot ${ok(m) ? 'ok' : 'bad'}"></span><span class="pn">${esc(m.name)}</span><span class="pw">${esc([st, batteryNote(m), seen].filter(Boolean).join(' · '))}</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-          ${ro ? `<div class="phx">${m.person_gone ? `<div class="pw"><ha-icon icon="mdi:account-alert-outline" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc(tr('Their Home Assistant person was deleted, but they stay in Clan Radar until you tap Remove here. If they have a second entry, remove the one that isn\u2019t used.'))}</div>` : ''}${this._fmLine(m)}${m.app_backup ? `<div class="pw"><ha-icon icon="mdi:lifebuoy" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc(m.app_backup_active ? tr('Home Assistant app is filling in: OwnTracks has gone quiet') : tr('Backup: Home Assistant app'))}</div>` : ''}<div class="pw"><ha-icon icon="${SRC_ICON[kind] || SRC_ICON.other}" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc([tr('Source: {source}', { source: this._srcName(m.source, kind) }), ot ? plat : '', ot ? (m.encrypted ? '🔒 ' + tr('encrypted') : tr('not encrypted yet')) : tr('not encrypted')].filter(Boolean).join(' · '))}</div><div class="row">
+          ${ro ? `<div class="phx">${m.person_gone ? `<div class="pw"><ha-icon icon="mdi:account-alert-outline" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc(tr('Their Home Assistant person was deleted, but they stay in Marauder’s Map until you tap Remove here. If they have a second entry, remove the one that isn\u2019t used.'))}</div>` : ''}${this._fmLine(m)}${m.app_backup ? `<div class="pw"><ha-icon icon="mdi:lifebuoy" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc(m.app_backup_active ? tr('Home Assistant app is filling in: OwnTracks has gone quiet') : tr('Backup: Home Assistant app'))}</div>` : ''}<div class="pw"><ha-icon icon="${SRC_ICON[kind] || SRC_ICON.other}" style="--mdc-icon-size:15px;vertical-align:-2px"></ha-icon> ${esc([tr('Source: {source}', { source: this._srcName(m.source, kind) }), ot ? plat : '', ot ? (m.encrypted ? '🔒 ' + tr('encrypted') : tr('not encrypted yet')) : tr('not encrypted')].filter(Boolean).join(' · '))}</div><div class="row">
             ${ot ? `<button class="btn small ghost" data-act="fl-link" data-id="${esc(m.id)}">${again ? tr('Tap again') : m.connected ? tr('New phone') : tr('Send link')}</button>` : ''}
             ${m.connected ? `<button class="btn small ghost" data-act="drv-open" data-id="${esc(m.id)}"><ha-icon icon="mdi:steering"></ha-icon>${tr('Driving')}</button>` : ''}
             <button class="btn small ghost" data-act="fl-rename" data-id="${esc(m.id)}">${tr('Rename')}</button>
@@ -5710,7 +5710,7 @@
         <select class="in" name="history">${hist.map(([v, l]) => `<option value="${v}" ${f.history === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <label class="chk"><input type="checkbox" name="live" ${f.live ? 'checked' : ''}>${tr('Can follow people live')}</label>
         <div class="hint">${tr('Following someone live switches their phone to high-accuracy tracking for 15 minutes. Without this, {name} still sees where people are, just not the faster updates.', { name: esc(title) })}</div>
-        <div class="hint">${tr("Clan Radar blocks any trip history or live tracking that isn't allowed here. Home Assistant itself still lets every login see where people are right now (for example on its own Map and History pages), so this is right for a friend's kid or a guest, but it isn't a locked door.")}</div>
+        <div class="hint">${tr("Marauder’s Map blocks any trip history or live tracking that isn't allowed here. Home Assistant itself still lets every login see where people are right now (for example on its own Map and History pages), so this is right for a friend's kid or a guest, but it isn't a locked door.")}</div>
         ${f.err ? `<div class="msg">${esc(f.err)}</div>` : ''}
         <div class="row">${cancel}<button class="btn" data-act="acc-save">${f.saving ? tr('Saving…') : tr('Save')}</button></div>
       </div>`;
@@ -5773,7 +5773,7 @@
       return (e && e.platform && (this._srcNames || {})[e.platform]) || SRC.other;
     }
 
-    // On the map without anyone adding them in Clan Radar: a tracker that was already on their Home Assistant person.
+    // On the map without anyone adding them in Marauder’s Map: a tracker that was already on their Home Assistant person.
     // `which` adds the tracker's own name when they have more than one, like two Tiles (#215).
     _autoSource(pid, which) {
       if (WEB_PORTAL || !pid.startsWith('person.') || this._flMemberOf(pid) || (this._fl || []).some((m) => m.person === pid)) return null;
@@ -5857,7 +5857,7 @@
         const apps = f.list.filter((c) => c.kind === 'app');
         if (f.current === 'owntracks') {
           rows += `<div class="fh" style="margin-top:14px;font-size:15px"><ha-icon icon="mdi:lifebuoy"></ha-icon> ${tr('Backup when OwnTracks goes quiet')}</div>
-            <div class="sub">${tr("If OwnTracks stops reporting for 15 minutes, {name}'s Home Assistant app fills in. Once it shows them moving, Clan Radar tells the app to switch its GPS on and keeps asking it where they are until OwnTracks is back. Not end-to-end encrypted, and no crash check while it fills in.", { name: first })}</div>`;
+            <div class="sub">${tr("If OwnTracks stops reporting for 15 minutes, {name}'s Home Assistant app fills in. Once it shows them moving, Marauder’s Map tells the app to switch its GPS on and keeps asking it where they are until OwnTracks is back. Not end-to-end encrypted, and no crash check while it fills in.", { name: first })}</div>`;
           if (!apps.length) rows += `<div class="hint">${tr("{name} doesn't have the Home Assistant app on this person yet. Install it on their phone, sign in with their login, and allow location all the time.", { name: first })}</div>`;
           if (apps.some((c) => c.id === f.backup)) rows += `<div class="hint">${tr('Tap it again to turn the backup off.')}</div>`;
           for (const c of apps) {
@@ -5896,7 +5896,7 @@
         item('mdi:map-marker-off-outline', amber, 'Less often.', 'The app reports when it decides to, so trips are rougher and following live is slower.'),
         item('mdi:car-emergency', amber, 'No crash check.', 'It needs OwnTracks\' frequent reports.'),
       ] : [
-        item('mdi:lock-open-variant-outline', red, 'Not encrypted by Clan Radar.', 'How private it is depends on that tracker.'),
+        item('mdi:lock-open-variant-outline', red, 'Not encrypted by Marauder’s Map.', 'How private it is depends on that tracker.'),
         item('mdi:map-marker-off-outline', amber, 'Accuracy varies.', 'How often it reports and how exact it is depend on that tracker.'),
         item('mdi:car-emergency', amber, 'No crash check.', 'It needs OwnTracks\' frequent reports.'),
       ];
@@ -5922,7 +5922,7 @@
     _homeBoxHtml(pid) {
       if (WEB_PORTAL || !this._flOk || !pid.startsWith('person.')) return '';
       const fm = this._flMemberOf(pid);
-      const mid = fm || pid;  // Clan Radar keeps it on their member, or under their person
+      const mid = fm || pid;  // Marauder’s Map keeps it on their member, or under their person
       const m = fm ? (this._fl || []).find((x) => x.id === fm) : (this._personHomes || {})[pid] || {};
       if (!m) return '';
       const edit = this._realAdmin() || (this._isOwn(pid) && !this._isKidPerson(pid) && !m.kid);
@@ -6253,7 +6253,7 @@
 
     // How someone is moving right now, from the phone's own latest speed. The people list, the pins and the
     // live view all use this, so they always agree. null when the tracker gives no speed.
-    // Current speed in m/s: the tracker's own speed where it's known to be m/s (Clan Radar, the Home
+    // Current speed in m/s: the tracker's own speed where it's known to be m/s (Marauder’s Map, the Home
     // Assistant app), otherwise worked out from its last two positions, so other trackers (Traccar, GPS
     // Logger, a car...) don't sit at 0 and "Stopped" while they drive (#47).
     _speedNowMs(pid) {
@@ -6281,7 +6281,7 @@
     }
 
     // drive, drive_stopped, walk or stop right now, with stop-and-go traffic kept as driving.
-    // Clan Radar's tracker carries the server's answer (movement.py); other trackers are worked out
+    // Marauder’s Map's tracker carries the server's answer (movement.py); other trackers are worked out
     // here from their recent points with the same rules.
     _motion(pid) {
       const h = this._hass, trk = this._trk(pid);
@@ -6357,6 +6357,6 @@
   }
   window.customCards = window.customCards || [];
   window.customCards.push(
-    { type: 'people-map-card', name: 'Clan Radar', description: 'Private family locator: live map, trips, alerts, crash check and phone setup links' }
+    { type: 'people-map-card', name: 'Marauder’s Map', description: 'Private family locator: live map, trips, alerts, crash check and phone setup links' }
   );
 })();

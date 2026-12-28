@@ -1,4 +1,4 @@
-"""Point storage for Clan Radar.
+"""Point storage for Marauder’s Map.
 
 Every location is stored by the time the phone recorded it (OwnTracks `tst`),
 not by when it arrived, so a phone that was out of signal and uploads its
@@ -58,7 +58,7 @@ class PointDB:
                 )"""
             )
             conn.execute("CREATE INDEX IF NOT EXISTS checkins_member_tst ON checkins(member, tst, id)")
-            # Saved before 0.9.8.14 refused them, an infinite position kept Clan Radar from starting (#190).
+            # Saved before 0.9.8.14 refused them, an infinite position kept Marauder’s Map from starting (#190).
             conn.execute("DELETE FROM points WHERE NOT (lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180)")
             conn.commit()
             self._conn = conn

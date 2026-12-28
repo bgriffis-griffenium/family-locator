@@ -1,12 +1,12 @@
 """Who can see what: per-login permissions that only an admin can change.
 
 Admins always see everything. For every other Home Assistant login an admin can choose:
-  - see:     "all", or a list of the people they can see on the map (person.* or a Clan Radar tracker)
+  - see:     "all", or a list of the people they can see on the map (person.* or a Marauder’s Map tracker)
   - history: "all" (trips of everyone they can see), "own" (only their own trips) or "none"
   - live:    whether tapping someone turns on live, high-accuracy tracking on that person's phone
 
 A login always sees itself. These rules are checked here, in Home Assistant, for every
-Clan Radar request, not just hidden in the card.
+Marauder’s Map request, not just hidden in the card.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ async def async_grandfather(fl: ClanRadar) -> None:
 
 def has_phone(fl: ClanRadar, user: User) -> bool:
     """True if this login belongs to a person with a phone: a tracker on their Home Assistant person, or someone in
-    Clan Radar linked to that person. The link alone counts: the tracker can't always be put on the person (one set up
+    Marauder’s Map linked to that person. The link alone counts: the tracker can't always be put on the person (one set up
     in Home Assistant's files), and without it their login passed for a family screen that sees everyone's trips."""
     linked = {m.get("person") for m in fl.members.values()}
     for st in fl.hass.states.async_all("person"):

@@ -5,7 +5,7 @@
 The alerts are Home Assistant automations (written by the card), so they read the days off from a state,
 `clan_radar.days_off`: {"places": {"zone.school": [{"start": "2026-12-21T00:00", "end": "2027-01-04T00:00"}]}}.
 Times are the home's own wall clock, and `end` is the first minute that isn't off any more. With no such state (none
-saved, or Clan Radar isn't running) an alert goes off as usual: a missed alert is worse than one too many.
+saved, or Marauder’s Map isn't running) an alert goes off as usual: a missed alert is worse than one too many.
 """
 
 from __future__ import annotations
@@ -131,5 +131,5 @@ def show(fl: ClanRadar) -> None:
         for zone, entries in places.items()
     }
     fl.hass.states.async_set(STATE, str(sum(map(len, out.values()))), {
-        "friendly_name": "Clan Radar days off", "icon": "mdi:calendar-remove", "places": out,
+        "friendly_name": "Marauder’s Map days off", "icon": "mdi:calendar-remove", "places": out,
     })

@@ -11,7 +11,7 @@ from .migrate import BRING_BACK
 
 
 class BringBackFlow(RepairsFlow):
-    """Asks for a backup first, then starts Clan Radar again with the family in it."""
+    """Asks for a backup first, then starts Marauder’s Map again with the family in it."""
 
     def __init__(self, data: dict) -> None:
         self._data = data

@@ -1,6 +1,6 @@
 """One-time alerts: "tell me when Sam arrives at the airport", then never again.
 
-They're kept and sent by Clan Radar itself, not by a Home Assistant automation, because an automation can't take itself
+They're kept and sent by Marauder’s Map itself, not by a Home Assistant automation, because an automation can't take itself
 away afterwards. Rules, in short:
   - Arriving at or leaving one place: a saved place, or a spot picked just for this alert. Such a spot is kept only in
     the alert, so it's never a zone, never sent to a phone, and gone with the alert.
@@ -319,9 +319,9 @@ class OneTimeAlerts:
         text = "{who} arrived at {place}" if alert["type"] == ARRIVE else "{who} left {place}"
         page = alert.get("open") or self.fl.card_page
         return {
-            "title": "Clan Radar",
+            "title": "Marauder’s Map",
             "message": tr(text, lang, who=who, place=self._place_name(alert, lang)),
-            "data": {"tag": notice_tag(f"cr1_{alert['id']}", person), "channel": "Clan Radar alerts", "priority": "high", "ttl": 0,
+            "data": {"tag": notice_tag(f"cr1_{alert['id']}", person), "channel": "Marauder’s Map alerts", "priority": "high", "ttl": 0,
                      **({"clickAction": page, "url": page} if page else {})},
         }
 

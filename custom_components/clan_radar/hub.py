@@ -152,7 +152,7 @@ RECENT_MAX = 700  # over 20 minutes of live-mode points: enough to tell a traffi
 
 
 class ClanRadar:
-    """The running Clan Radar service."""
+    """The running Marauder’s Map service."""
 
     # Every member-keyed cache must be cleared before an id can be reused.
     PER_MEMBER = (
@@ -260,7 +260,7 @@ class ClanRadar:
 
     def _back(self, what: str) -> None:
         if self._down.pop(what, None) is not None:
-            _LOGGER.info("Clan Radar: your own %s server is answering again", "road" if what == "roads" else "address")
+            _LOGGER.info("Marauder’s Map: your own %s server is answering again", "road" if what == "roads" else "address")
         self._tell_try.pop(what, None)
         if what in self._told:
             self._told.discard(what)
@@ -282,7 +282,7 @@ class ClanRadar:
                 self._failing.pop(what, None)
                 self._down[what] = now
                 _LOGGER.warning(
-                    "Clan Radar: your own %s server isn't answering. Nothing is sent to a public service instead.",
+                    "Marauder’s Map: your own %s server isn't answering. Nothing is sent to a public service instead.",
                     "road" if what == "roads" else "address",
                 )
             # Told only once a phone got it: right after a restart the app's notify service may not be there yet.
@@ -311,8 +311,8 @@ class ClanRadar:
             title = tr("Your address server isn't answering") if down else tr("Your address server is answering again")
             body = tr("Street names are missing until it's back. Nothing is sent to the public lookup instead.")
         if not down:
-            body = tr("Clan Radar is using it again.")
-        data = {"tag": f"cr_down_{what}", "channel": "Clan Radar notices", **self.open_card()}
+            body = tr("Marauder’s Map is using it again.")
+        data = {"tag": f"cr_down_{what}", "channel": "Marauder’s Map notices", **self.open_card()}
         told: list[str] = []
         for user in await self.hass.auth.async_get_users():
             if not user.is_admin or not user.is_active or user.system_generated or user.id in kids:
@@ -325,9 +325,9 @@ class ClanRadar:
         if told and down:
             self._told.add(what)
         if told:
-            _LOGGER.info("Clan Radar: told admins (%s) that the %s server %s", ", ".join(told), what, "is down" if down else "is back")
+            _LOGGER.info("Marauder’s Map: told admins (%s) that the %s server %s", ", ".join(told), what, "is down" if down else "is back")
         else:
-            _LOGGER.warning("Clan Radar: no administrator has the Home Assistant app to be told the %s server %s", what, "is down" if down else "is back")
+            _LOGGER.warning("Marauder’s Map: no administrator has the Home Assistant app to be told the %s server %s", what, "is down" if down else "is back")
 
     def down_now(self) -> list[str]:
         """Which of the family's own servers are down, for the card's warning."""
@@ -450,7 +450,7 @@ class ClanRadar:
             await self._save()
 
     def open_card(self) -> dict[str, str]:
-        """Notification data that opens the Clan Radar card when tapped (nothing if it's not known yet)."""
+        """Notification data that opens the Marauder’s Map card when tapped (nothing if it's not known yet)."""
         page = self.card_page
         return {"clickAction": page, "url": page} if page else {}
 
@@ -531,7 +531,7 @@ class ClanRadar:
     def _companion_tracker(self, m: dict[str, Any]) -> tuple[str, er.RegistryEntry] | None:
         """Select the same registered Companion tracker for status and push commands.
 
-        First the Home Assistant app tracker on the person. Many families put only Clan Radar's own
+        First the Home Assistant app tracker on the person. Many families put only Marauder’s Map's own
         tracker on the person, so otherwise use the app signed in with that person's login (#44).
         """
         st = self.hass.states.get(m.get("person") or "")
@@ -837,15 +837,15 @@ class ClanRadar:
         """Copy someone's older locations from the family's OwnTracks Recorder. Running it again adds nothing twice."""
         base = valhalla.clean_home_url(str(self.entry.options.get(CONF_RECORDER_URL) or ""))
         if not base:
-            raise import_otr.RecorderError("No OwnTracks Recorder is set. Add its address in Clan Radar's options first.")
+            raise import_otr.RecorderError("No OwnTracks Recorder is set. Add its address in Marauder’s Map's options first.")
         m = self.members[mid]
         days = min(days or self.retention_days, self.retention_days)  # anything older would be deleted tonight
         rows = await import_otr.fetch_points(self.hass, base, user or (m.get("person") or mid).split(".", 1)[-1], days)
         if self.members.get(mid) is not m or mid in self._removing:
-            raise import_otr.RecorderError("They were removed from Clan Radar while this was running.")
+            raise import_otr.RecorderError("They were removed from Marauder’s Map while this was running.")
         async with self._point_locks.setdefault(mid, asyncio.Lock()):
             if self.members.get(mid) is not m or mid in self._removing:
-                raise import_otr.RecorderError("They were removed from Clan Radar while this was running.")
+                raise import_otr.RecorderError("They were removed from Marauder’s Map while this was running.")
             job = self.hass.async_add_executor_job(self.db.add_many, mid, rows)
             try:
                 added = await asyncio.shield(job)
@@ -876,7 +876,7 @@ class ClanRadar:
 
     # ---------- URLs ----------
     async def async_public_url(self, webhook_id: str) -> str:
-        """Public URL for a webhook: the address set in Clan Radar's options first (#59), then a
+        """Public URL for a webhook: the address set in Marauder’s Map's options first (#59), then a
         Nabu Casa cloudhook, then Home Assistant's external URL."""
         if webhook_id.startswith("flfm_"):
             return await self.async_findmy_url(webhook_id)
@@ -916,7 +916,7 @@ class ClanRadar:
                 continue
             if direct(base):
                 return base.rstrip("/") + path
-        raise HomeAssistantError("Find My needs a direct HTTPS Home Assistant address, reachable by the phone (local Wi-Fi or your own remote access). Configure one in Home Assistant or Clan Radar. Apple sign-in requires a direct connection to your Home Assistant.")
+        raise HomeAssistantError("Find My needs a direct HTTPS Home Assistant address, reachable by the phone (local Wi-Fi or your own remote access). Configure one in Home Assistant or Marauder’s Map. Apple sign-in requires a direct connection to your Home Assistant.")
 
     @property
     def public_url(self) -> str | None:
@@ -939,7 +939,7 @@ class ClanRadar:
 
     # ---------- where each person's location comes from ----------
     # Idea and approach from Family Map by woody4165 (github.com/VicB3C/family-map), a project derived
-    # from Clan Radar: instead of OwnTracks, a person can be located by a tracker Home Assistant
+    # from Marauder’s Map: instead of OwnTracks, a person can be located by a tracker Home Assistant
     # already has, such as the Home Assistant app or Google Maps location sharing.
     @staticmethod
     def source_of(m: dict[str, Any]) -> str:
@@ -1298,7 +1298,7 @@ class ClanRadar:
         return bool(zone) and str(zone).startswith("zone.") and self.hass.states.get(zone) is not None
 
     def _home_rec(self, who: str) -> dict[str, Any]:
-        """Where someone's Home and travel mode are kept: on their member, or (for a person Clan Radar doesn't track,
+        """Where someone's Home and travel mode are kept: on their member, or (for a person Marauder’s Map doesn't track,
         say with the Home Assistant app) under their person entity."""
         if who in self.members:
             return self.members[who]
@@ -1347,7 +1347,7 @@ class ClanRadar:
         if mid in homes and not homes[mid]:
             homes.pop(mid)
         if mid not in self.members:
-            return  # the card works out the drive home for people Clan Radar doesn't track
+            return  # the card works out the drive home for people Marauder’s Map doesn't track
         self.drive.pop(mid, None)  # it was the drive to the old Home
         async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
         self._maybe_drive_home(mid, time.time())
@@ -1457,7 +1457,7 @@ class ClanRadar:
         """New one-time setup link. Re-inviting also rotates the phone's secret."""
         if getattr(self, "relay_client", None) and not self.relay_client.connected:
             from homeassistant.exceptions import HomeAssistantError
-            raise HomeAssistantError("Clan Radar connection is temporarily unavailable. Please try again.")
+            raise HomeAssistantError("Marauder’s Map connection is temporarily unavailable. Please try again.")
         m = self.members[mid]
         fm_link = None
         if findmy_backup and self.findmy:
@@ -1512,14 +1512,14 @@ class ClanRadar:
     @callback
     def _register_member_hook(self, mid: str, m: dict[str, Any]) -> None:
         webhook.async_register(
-            self.hass, DOMAIN, f"Clan Radar: {m['name']}", m["webhook_id"],
+            self.hass, DOMAIN, f"Marauder’s Map: {m['name']}", m["webhook_id"],
             self._handle_location_hook, local_only=False, allowed_methods=("POST", "PUT"),
         )
 
     @callback
     def _register_invite_hook(self, token: str) -> None:
         webhook.async_register(
-            self.hass, DOMAIN, "Clan Radar setup link", _invite_hook_id(token),
+            self.hass, DOMAIN, "Marauder’s Map setup link", _invite_hook_id(token),
             self._handle_invite_hook, local_only=False, allowed_methods=("GET", "HEAD"),
         )
 
@@ -1658,7 +1658,7 @@ class ClanRadar:
                 try:
                     inner = json.loads(decrypt_payload(key, msg.get("data", "")))
                 except Exception:  # noqa: BLE001 - wrong key or tampered message
-                    _LOGGER.warning("Clan Radar: couldn't decrypt a message for %s (wrong key?)", mid)
+                    _LOGGER.warning("Marauder’s Map: couldn't decrypt a message for %s (wrong key?)", mid)
                     continue
                 if not m.get("enc_on"):
                     m["enc_on"] = True
@@ -1666,7 +1666,7 @@ class ClanRadar:
                 clear.extend(inner if isinstance(inner, list) else [inner])
             elif m.get("enc_on"):
                 # This phone encrypts. Refuse anything unencrypted in its name.
-                _LOGGER.warning("Clan Radar: ignored an unencrypted message for %s", mid)
+                _LOGGER.warning("Marauder’s Map: ignored an unencrypted message for %s", mid)
             else:
                 clear.append(msg)
         if not active():
@@ -1797,7 +1797,7 @@ class ClanRadar:
             }
         except (TypeError, ValueError, OverflowError):
             return False
-        # float() takes "Infinity", and one saved kept Clan Radar from starting (#190). NaN fails both tests too.
+        # float() takes "Infinity", and one saved kept Marauder’s Map from starting (#190). NaN fails both tests too.
         if not (-90 <= p["lat"] <= 90 and -180 <= p["lon"] <= 180):
             return False
         if self._rough_at_home(mid, p, now):
@@ -2105,7 +2105,7 @@ class ClanRadar:
             try:
                 rep = await self.async_driving_report(mid, weeks=1)
             except Exception:  # noqa: BLE001 - never let reporting break housekeeping
-                _LOGGER.exception("Clan Radar: couldn't work out driving totals for %s", mid)
+                _LOGGER.exception("Marauder’s Map: couldn't work out driving totals for %s", mid)
                 continue
             if self.members.get(mid) is not who or mid in self._removing:
                 continue
@@ -2404,7 +2404,7 @@ class ClanRadar:
     def person_gone(self, m: dict[str, Any]) -> bool:
         """Linked to a Home Assistant person who has since been deleted.
 
-        Clan Radar keeps its own list of people, so deleting the person in Home Assistant leaves them here, and
+        Marauder’s Map keeps its own list of people, so deleting the person in Home Assistant leaves them here, and
         the Phones list says so. Only once people have loaded (a restart isn't a deletion), and only when
         Home Assistant doesn't know the person at all, not when it's just unavailable.
         """
@@ -2420,7 +2420,7 @@ def member_device_info(m: dict[str, Any]) -> DeviceInfo:
         identifiers={(DOMAIN, m["id"])},
         name=m["name"],
         manufacturer="OwnTracks",
-        model="Clan Radar member",
+        model="Marauder’s Map member",
         entry_type=dr.DeviceEntryType.SERVICE,
     )
 

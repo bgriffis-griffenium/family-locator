@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Welkom bij Clan Radar",
+        "title": "Welkom bij Marauder’s Map",
         "description": "Maak een huishouden aan om de telefoons van je gezin automatisch te verbinden, of gebruik je bestaande externe toegang tot Home Assistant. De automatische installatie gebruikt een optionele gehoste verbindingsdienst; je hoeft geen poorten open te zetten.",
         "menu_options": {
           "relay_new": "Een huishouden aanmaken (aanbevolen)",
@@ -18,12 +18,12 @@
         }
       },
       "direct": {
-        "title": "Clan Radar",
-        "description": "De telefoons van het gezin sturen hun locatie naar deze Home Assistant via: {via}.\n\nVoeg na de installatie mensen toe via de Clan Radar-kaart en stuur iedereen zijn eigen installatielink."
+        "title": "Marauder’s Map",
+        "description": "De telefoons van het gezin sturen hun locatie naar deze Home Assistant via: {via}.\n\nVoeg na de installatie mensen toe via de Marauder’s Map-kaart en stuur iedereen zijn eigen installatielink."
       },
       "relay_new": {
         "title": "Maak je huishouden aan",
-        "description": "Vul de gegevens van je huishouden in. Clan Radar stelt de verbinding automatisch in. Het wachtwoord van je account wordt niet in Home Assistant opgeslagen. Met webtoegang ziet iedereen die bij je huishoudaccount is aangemeld via de gehoste dienst de huidige locaties. Zet dit alleen aan met toestemming van de gezinsleden; de ritgeschiedenis is een aparte optie.",
+        "description": "Vul de gegevens van je huishouden in. Marauder’s Map stelt de verbinding automatisch in. Het wachtwoord van je account wordt niet in Home Assistant opgeslagen. Met webtoegang ziet iedereen die bij je huishoudaccount is aangemeld via de gehoste dienst de huidige locaties. Zet dit alleen aan met toestemming van de gezinsleden; de ritgeschiedenis is een aparte optie.",
         "data": {
           "household_name": "Naam van het huishouden",
           "household_email": "E-mailadres",
@@ -41,14 +41,14 @@
       },
       "bring_over": {
         "title": "Haal je gezin over",
-        "description": "⚠️ **STOP: maak eerst een back-up van Home Assistant.** Ga naar **Instellingen → Systeem → Back-ups → Nu back-up maken**, wacht tot die klaar is en kom dan hier terug.\n\nClan Radar heeft je gezin van vóór de update gevonden.\n\nVink het vakje aan en verstuur om alles naar Clan Radar te verhuizen: personen met hun telefoons en links, locatiegeschiedenis, Find My-aanmeldingen, plaatsen, instellingen en de meldingen die op de kaart zijn gemaakt. Niemand hoeft zijn telefoon opnieuw in te stellen.\n\nEntiteiten heten daarna clan_radar_… en houden hun geschiedenis. Heb je eigen automatiseringen of dashboards met de oude namen, pas die dan daarna aan.",
+        "description": "⚠️ **STOP: maak eerst een back-up van Home Assistant.** Ga naar **Instellingen → Systeem → Back-ups → Nu back-up maken**, wacht tot die klaar is en kom dan hier terug.\n\nMarauder’s Map heeft je gezin van vóór de update gevonden.\n\nVink het vakje aan en verstuur om alles naar Marauder’s Map te verhuizen: personen met hun telefoons en links, locatiegeschiedenis, Find My-aanmeldingen, plaatsen, instellingen en de meldingen die op de kaart zijn gemaakt. Niemand hoeft zijn telefoon opnieuw in te stellen.\n\nEntiteiten heten daarna clan_radar_… en houden hun geschiedenis. Heb je eigen automatiseringen of dashboards met de oude namen, pas die dan daarna aan.",
         "data": {
           "backup": "Ik heb een back-up gemaakt en die is klaar"
         }
       },
       "found": {
         "title": "Je gezin is er nog",
-        "description": "Clan Radar heeft het gezin gevonden dat je eerder had: **{names}**.\n\nWil je het terughalen of met een lege kaart beginnen?",
+        "description": "Marauder’s Map heeft het gezin gevonden dat je eerder had: **{names}**.\n\nWil je het terughalen of met een lege kaart beginnen?",
         "menu_options": {
           "bring_back": "Mijn gezin terughalen",
           "start_new": "Opnieuw beginnen, zonder hen"
@@ -63,8 +63,8 @@
       }
     },
     "abort": {
-      "already_configured": "Clan Radar is al ingesteld.",
-      "no_remote_access": "Clan Radar heeft een Home Assistant nodig die van buiten je huis bereikbaar is, zodat telefoons op mobiele data hun locatie kunnen sturen.\n\nHet makkelijkst: zet externe toegang via Home Assistant Cloud (Nabu Casa) aan. Gratis alternatieven: een Cloudflare Tunnel met je eigen domein, of Tailscale. Zie de installatiehandleiding: {guide_url}\n\nVoeg Clan Radar daarna opnieuw toe."
+      "already_configured": "Marauder’s Map is al ingesteld.",
+      "no_remote_access": "Marauder’s Map heeft een Home Assistant nodig die van buiten je huis bereikbaar is, zodat telefoons op mobiele data hun locatie kunnen sturen.\n\nHet makkelijkst: zet externe toegang via Home Assistant Cloud (Nabu Casa) aan. Gratis alternatieven: een Cloudflare Tunnel met je eigen domein, of Tailscale. Zie de installatiehandleiding: {guide_url}\n\nVoeg Marauder’s Map daarna opnieuw toe."
     },
     "error": {
       "bad_url": "Gebruik het volledige https-adres dat telefoons van buitenshuis bereiken, zoals {example} (geen IP-adres of .local-naam).",
@@ -76,7 +76,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Opties voor Clan Radar",
+        "title": "Opties voor Marauder’s Map",
         "description": "Beheer je huishouden, de verbinding en de volginstellingen.",
         "menu_options": {
           "relay_setup": "Een huishouden instellen",
@@ -86,7 +86,7 @@
         }
       },
       "settings": {
-        "title": "Opties voor Clan Radar",
+        "title": "Opties voor Marauder’s Map",
         "data": {
           "retention_days": "Locatiegeschiedenis bewaren (dagen)",
           "move_speed_mph": "Telefoons boven deze snelheid op live volgen zetten (mph; 15 mph is ongeveer 24 km/h)",
@@ -106,7 +106,7 @@
       },
       "relay_setup": {
         "title": "Maak je huishouden aan",
-        "description": "Vul de gegevens van je huishouden in. Clan Radar stelt de verbinding automatisch in. Het wachtwoord van je account wordt niet in Home Assistant opgeslagen. Met webtoegang ziet iedereen die bij je huishoudaccount is aangemeld via de gehoste dienst de huidige locaties. Zet dit alleen aan met toestemming van de gezinsleden; de ritgeschiedenis is een aparte optie.",
+        "description": "Vul de gegevens van je huishouden in. Marauder’s Map stelt de verbinding automatisch in. Het wachtwoord van je account wordt niet in Home Assistant opgeslagen. Met webtoegang ziet iedereen die bij je huishoudaccount is aangemeld via de gehoste dienst de huidige locaties. Zet dit alleen aan met toestemming van de gezinsleden; de ritgeschiedenis is een aparte optie.",
         "data": {
           "household_name": "Naam van het huishouden",
           "household_email": "E-mailadres",
@@ -147,7 +147,7 @@
       "fields": {
         "member": {
           "name": "Lid",
-          "description": "Clan Radar-lid-ID"
+          "description": "Marauder’s Map-lid-ID"
         },
         "minutes": {
           "name": "Minuten",
@@ -161,7 +161,7 @@
       "fields": {
         "member": {
           "name": "Lid",
-          "description": "Clan Radar-lid-ID"
+          "description": "Marauder’s Map-lid-ID"
         }
       }
     },
@@ -171,7 +171,7 @@
       "fields": {
         "member": {
           "name": "Gezinslid",
-          "description": "Clan Radar-tracker of lid-ID."
+          "description": "Marauder’s Map-tracker of lid-ID."
         },
         "user": {
           "name": "Recorder-gebruiker",
@@ -193,19 +193,19 @@
         },
         "member": {
           "name": "Lid",
-          "description": "Alleen nodig als je login aan meer dan één persoon in Clan Radar is gekoppeld."
+          "description": "Alleen nodig als je login aan meer dan één persoon in Marauder’s Map is gekoppeld."
         }
       }
     }
   },
   "issues": {
     "family_found": {
-      "title": "Clan Radar is leeg, maar je gezin is er nog",
+      "title": "Marauder’s Map is leeg, maar je gezin is er nog",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Haal je gezin terug",
-            "description": "⚠️ **STOP: maak eerst een back-up van Home Assistant.** Ga naar **Instellingen → Systeem → Back-ups → Nu back-up maken**, wacht tot die klaar is en kom dan hier terug.\n\nDit haalt **{names}** terug: telefoonlinks, locatiegeschiedenis, Find My-aanmeldingen, adressen van opgeslagen plaatsen, rechten en de meldingen die op de kaart zijn gemaakt. Clan Radar start vanzelf opnieuw.\n\nJe keuzes onder Configureren, zoals de privémodus en hoe lang de geschiedenis bewaard blijft, horen hier niet bij. Controleer ze daarna opnieuw.",
+            "description": "⚠️ **STOP: maak eerst een back-up van Home Assistant.** Ga naar **Instellingen → Systeem → Back-ups → Nu back-up maken**, wacht tot die klaar is en kom dan hier terug.\n\nDit haalt **{names}** terug: telefoonlinks, locatiegeschiedenis, Find My-aanmeldingen, adressen van opgeslagen plaatsen, rechten en de meldingen die op de kaart zijn gemaakt. Marauder’s Map start vanzelf opnieuw.\n\nJe keuzes onder Configureren, zoals de privémodus en hoe lang de geschiedenis bewaard blijft, horen hier niet bij. Controleer ze daarna opnieuw.",
             "data": {
               "backup": "Ik heb een back-up gemaakt en die is klaar"
             }

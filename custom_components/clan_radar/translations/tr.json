@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Clan Radar'a hoş geldiniz",
+        "title": "Marauder’s Map'a hoş geldiniz",
         "description": "Ailenizin telefonlarını otomatik bağlamak için bir hane oluşturun veya mevcut Home Assistant uzaktan erişiminizi kullanın. Otomatik kurulum, isteğe bağlı bir barındırılan bağlantı hizmeti kullanır; port yönlendirme gerekmez.",
         "menu_options": {
           "relay_new": "Hane oluştur (önerilir)",
@@ -18,12 +18,12 @@
         }
       },
       "direct": {
-        "title": "Clan Radar",
-        "description": "Aile telefonları konumlarını bu Home Assistant'a şu yolla gönderecek: {via}.\n\nKurulumdan sonra Clan Radar haritasından kişileri ekle ve her birine kurulum bağlantısını gönder."
+        "title": "Marauder’s Map",
+        "description": "Aile telefonları konumlarını bu Home Assistant'a şu yolla gönderecek: {via}.\n\nKurulumdan sonra Marauder’s Map haritasından kişileri ekle ve her birine kurulum bağlantısını gönder."
       },
       "relay_new": {
         "title": "Hanenizi oluşturun",
-        "description": "Hane bilgilerinizi girin. Clan Radar bağlantıyı otomatik olarak ayarlar. Hesap parolanız Home Assistant'a kaydedilmez. Web erişimi, barındırılan hizmet üzerinden hane hesabınızda oturum açan herkese güncel konumları gösterir. Yalnızca üyelerin izniyle açın; yolculuk geçmişi ayrı bir seçenektir.",
+        "description": "Hane bilgilerinizi girin. Marauder’s Map bağlantıyı otomatik olarak ayarlar. Hesap parolanız Home Assistant'a kaydedilmez. Web erişimi, barındırılan hizmet üzerinden hane hesabınızda oturum açan herkese güncel konumları gösterir. Yalnızca üyelerin izniyle açın; yolculuk geçmişi ayrı bir seçenektir.",
         "data": {
           "household_name": "Hane adı",
           "household_email": "E-posta adresi",
@@ -41,14 +41,14 @@
       },
       "bring_over": {
         "title": "Aileni buraya taşı",
-        "description": "⚠️ **DUR: önce Home Assistant yedeği al.** **Ayarlar → Sistem → Yedekler → Şimdi yedekle** bölümüne git, bitmesini bekle, sonra buraya dön.\n\nClan Radar, güncellemeden önceki aileni buldu.\n\nHer şeyi Clan Radar'a taşımak için kutuyu işaretleyip gönder: kişiler, telefonları ve bağlantıları, konum geçmişi, Find My oturumları, yerler, ayarlar ve haritada oluşturulan uyarılar. Kimsenin telefonunu yeniden ayarlaması gerekmez.\n\nVarlıkların adı clan_radar_… olur ve geçmişleri korunur. Eski adları kullanan kendi otomasyonların veya panellerin varsa sonra onları güncelle.",
+        "description": "⚠️ **DUR: önce Home Assistant yedeği al.** **Ayarlar → Sistem → Yedekler → Şimdi yedekle** bölümüne git, bitmesini bekle, sonra buraya dön.\n\nMarauder’s Map, güncellemeden önceki aileni buldu.\n\nHer şeyi Marauder’s Map'a taşımak için kutuyu işaretleyip gönder: kişiler, telefonları ve bağlantıları, konum geçmişi, Find My oturumları, yerler, ayarlar ve haritada oluşturulan uyarılar. Kimsenin telefonunu yeniden ayarlaması gerekmez.\n\nVarlıkların adı clan_radar_… olur ve geçmişleri korunur. Eski adları kullanan kendi otomasyonların veya panellerin varsa sonra onları güncelle.",
         "data": {
           "backup": "Yedek aldım ve tamamlandı"
         }
       },
       "found": {
         "title": "Ailen hâlâ burada",
-        "description": "Clan Radar önceki aileni buldu: **{names}**.\n\nOnları geri getirmek mi, yoksa boş bir haritayla başlamak mı istersin?",
+        "description": "Marauder’s Map önceki aileni buldu: **{names}**.\n\nOnları geri getirmek mi, yoksa boş bir haritayla başlamak mı istersin?",
         "menu_options": {
           "bring_back": "Ailemi geri getir",
           "start_new": "Onlar olmadan yeniden başla"
@@ -63,8 +63,8 @@
       }
     },
     "abort": {
-      "already_configured": "Clan Radar zaten kurulu.",
-      "no_remote_access": "Clan Radar'ın çalışması için Home Assistant'ının evin dışından erişilebilir olması gerekir; böylece mobil veri kullanan telefonlar konumlarını gönderebilir.\n\nEn kolayı: Home Assistant Cloud (Nabu Casa) uzaktan erişimini aç. Ücretsiz alternatifler: kendi alan adınla bir Cloudflare Tunnel veya Tailscale. Kurulum kılavuzuna bak: {guide_url}\n\nSonra Clan Radar'ı tekrar ekle."
+      "already_configured": "Marauder’s Map zaten kurulu.",
+      "no_remote_access": "Marauder’s Map'ın çalışması için Home Assistant'ının evin dışından erişilebilir olması gerekir; böylece mobil veri kullanan telefonlar konumlarını gönderebilir.\n\nEn kolayı: Home Assistant Cloud (Nabu Casa) uzaktan erişimini aç. Ücretsiz alternatifler: kendi alan adınla bir Cloudflare Tunnel veya Tailscale. Kurulum kılavuzuna bak: {guide_url}\n\nSonra Marauder’s Map'ı tekrar ekle."
     },
     "error": {
       "bad_url": "Telefonların ev dışından ulaştığı tam https adresini kullanın, örneğin {example} (IP adresi veya .local adı değil).",
@@ -76,7 +76,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Clan Radar seçenekleri",
+        "title": "Marauder’s Map seçenekleri",
         "description": "Hanenizi, bağlantınızı ve takip ayarlarınızı yönetin.",
         "menu_options": {
           "relay_setup": "Hane kur",
@@ -86,7 +86,7 @@
         }
       },
       "settings": {
-        "title": "Clan Radar seçenekleri",
+        "title": "Marauder’s Map seçenekleri",
         "data": {
           "retention_days": "Konum geçmişini sakla (gün)",
           "move_speed_mph": "Bu hızın üzerinde telefonları canlı takibe geçir (mph; 15 mph yaklaşık 24 km/s)",
@@ -106,7 +106,7 @@
       },
       "relay_setup": {
         "title": "Hanenizi oluşturun",
-        "description": "Hane bilgilerinizi girin. Clan Radar bağlantıyı otomatik olarak ayarlar. Hesap parolanız Home Assistant'a kaydedilmez. Web erişimi, barındırılan hizmet üzerinden hane hesabınızda oturum açan herkese güncel konumları gösterir. Yalnızca üyelerin izniyle açın; yolculuk geçmişi ayrı bir seçenektir.",
+        "description": "Hane bilgilerinizi girin. Marauder’s Map bağlantıyı otomatik olarak ayarlar. Hesap parolanız Home Assistant'a kaydedilmez. Web erişimi, barındırılan hizmet üzerinden hane hesabınızda oturum açan herkese güncel konumları gösterir. Yalnızca üyelerin izniyle açın; yolculuk geçmişi ayrı bir seçenektir.",
         "data": {
           "household_name": "Hane adı",
           "household_email": "E-posta adresi",
@@ -147,7 +147,7 @@
       "fields": {
         "member": {
           "name": "Üye",
-          "description": "Kişinin Clan Radar takip cihazı (device_tracker.clan_radar_…). Yalnızca üye kimliği de çalışır."
+          "description": "Kişinin Marauder’s Map takip cihazı (device_tracker.clan_radar_…). Yalnızca üye kimliği de çalışır."
         },
         "minutes": {
           "name": "Dakika",
@@ -161,7 +161,7 @@
       "fields": {
         "member": {
           "name": "Üye",
-          "description": "Kişinin Clan Radar takip cihazı (device_tracker.clan_radar_…). Yalnızca üye kimliği de çalışır."
+          "description": "Kişinin Marauder’s Map takip cihazı (device_tracker.clan_radar_…). Yalnızca üye kimliği de çalışır."
         }
       }
     },
@@ -171,7 +171,7 @@
       "fields": {
         "member": {
           "name": "Üye",
-          "description": "Clan Radar izleyicisi veya üye kimliği."
+          "description": "Marauder’s Map izleyicisi veya üye kimliği."
         },
         "user": {
           "name": "Recorder kullanıcısı",
@@ -193,19 +193,19 @@
         },
         "member": {
           "name": "Üye",
-          "description": "Yalnızca hesabınız Clan Radar'da birden fazla kişiye bağlıysa gerekir."
+          "description": "Yalnızca hesabınız Marauder’s Map'da birden fazla kişiye bağlıysa gerekir."
         }
       }
     }
   },
   "issues": {
     "family_found": {
-      "title": "Clan Radar boş, ama ailen hâlâ burada",
+      "title": "Marauder’s Map boş, ama ailen hâlâ burada",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Aileni geri getir",
-            "description": "⚠️ **DUR: önce Home Assistant yedeği al.** **Ayarlar → Sistem → Yedekler → Şimdi yedekle** bölümüne git, bitmesini bekle, sonra buraya dön.\n\nBu işlem **{names}** için şunları geri getirir: telefon bağlantıları, konum geçmişi, Find My oturumları, kayıtlı yerlerin adresleri, izinler ve haritada oluşturulan uyarılar. Clan Radar kendiliğinden yeniden başlar.\n\nYapılandır bölümündeki seçimlerin, örneğin gizli mod ve geçmişin ne kadar saklanacağı, buna dahil değil. Sonra bunları yeniden kontrol et.",
+            "description": "⚠️ **DUR: önce Home Assistant yedeği al.** **Ayarlar → Sistem → Yedekler → Şimdi yedekle** bölümüne git, bitmesini bekle, sonra buraya dön.\n\nBu işlem **{names}** için şunları geri getirir: telefon bağlantıları, konum geçmişi, Find My oturumları, kayıtlı yerlerin adresleri, izinler ve haritada oluşturulan uyarılar. Marauder’s Map kendiliğinden yeniden başlar.\n\nYapılandır bölümündeki seçimlerin, örneğin gizli mod ve geçmişin ne kadar saklanacağı, buna dahil değil. Sonra bunları yeniden kontrol et.",
             "data": {
               "backup": "Yedek aldım ve tamamlandı"
             }

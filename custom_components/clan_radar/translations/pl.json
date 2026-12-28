@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Witamy w Clan Radar",
+        "title": "Witamy w Marauder’s Map",
         "description": "Utwórz gospodarstwo domowe, aby automatycznie połączyć telefony rodziny, albo użyj istniejącego zdalnego dostępu do Home Assistant. Automatyczna konfiguracja korzysta z opcjonalnej hostowanej usługi połączenia; nie trzeba przekierowywać portów.",
         "menu_options": {
           "relay_new": "Utwórz gospodarstwo domowe (zalecane)",
@@ -18,12 +18,12 @@
         }
       },
       "direct": {
-        "title": "Clan Radar",
-        "description": "Telefony rodziny będą wysyłać swoją lokalizację do tego Home Assistant przez: {via}.\n\nPo konfiguracji dodaj osoby na mapie Clan Radar i wyślij każdej z nich link konfiguracyjny."
+        "title": "Marauder’s Map",
+        "description": "Telefony rodziny będą wysyłać swoją lokalizację do tego Home Assistant przez: {via}.\n\nPo konfiguracji dodaj osoby na mapie Marauder’s Map i wyślij każdej z nich link konfiguracyjny."
       },
       "relay_new": {
         "title": "Utwórz swoje gospodarstwo domowe",
-        "description": "Podaj dane gospodarstwa domowego. Clan Radar sam skonfiguruje połączenie. Hasło do konta nie jest zapisywane w Home Assistant. Dostęp przez stronę pokazuje bieżące lokalizacje, za pośrednictwem hostowanej usługi, każdemu, kto zaloguje się na konto gospodarstwa. Włącz go tylko za zgodą domowników; historia podróży to osobna opcja.",
+        "description": "Podaj dane gospodarstwa domowego. Marauder’s Map sam skonfiguruje połączenie. Hasło do konta nie jest zapisywane w Home Assistant. Dostęp przez stronę pokazuje bieżące lokalizacje, za pośrednictwem hostowanej usługi, każdemu, kto zaloguje się na konto gospodarstwa. Włącz go tylko za zgodą domowników; historia podróży to osobna opcja.",
         "data": {
           "household_name": "Nazwa gospodarstwa domowego",
           "household_email": "Adres e-mail",
@@ -41,14 +41,14 @@
       },
       "bring_over": {
         "title": "Przenieś swoją rodzinę",
-        "description": "⚠️ **STOP: najpierw zrób kopię zapasową Home Assistanta.** Przejdź do **Ustawienia → System → Kopie zapasowe → Utwórz kopię teraz**, poczekaj, aż się skończy, i wróć tutaj.\n\nClan Radar znalazł twoją rodzinę sprzed aktualizacji.\n\nZaznacz pole i zatwierdź, aby przenieść wszystko do Clan Radar: osoby z ich telefonami i linkami, historię lokalizacji, logowania Find My, miejsca, ustawienia i alerty utworzone na mapie. Nikt nie musi ponownie konfigurować telefonu.\n\nEncje będą się nazywać clan_radar_… i zachowają historię. Jeśli masz własne automatyzacje lub pulpity ze starymi nazwami, zaktualizuj je później.",
+        "description": "⚠️ **STOP: najpierw zrób kopię zapasową Home Assistanta.** Przejdź do **Ustawienia → System → Kopie zapasowe → Utwórz kopię teraz**, poczekaj, aż się skończy, i wróć tutaj.\n\nMarauder’s Map znalazł twoją rodzinę sprzed aktualizacji.\n\nZaznacz pole i zatwierdź, aby przenieść wszystko do Marauder’s Map: osoby z ich telefonami i linkami, historię lokalizacji, logowania Find My, miejsca, ustawienia i alerty utworzone na mapie. Nikt nie musi ponownie konfigurować telefonu.\n\nEncje będą się nazywać clan_radar_… i zachowają historię. Jeśli masz własne automatyzacje lub pulpity ze starymi nazwami, zaktualizuj je później.",
         "data": {
           "backup": "Kopia zapasowa jest zrobiona i zakończona"
         }
       },
       "found": {
         "title": "Twoja rodzina wciąż tu jest",
-        "description": "Clan Radar znalazł twoją poprzednią rodzinę: **{names}**.\n\nChcesz ją przywrócić czy zacząć z pustą mapą?",
+        "description": "Marauder’s Map znalazł twoją poprzednią rodzinę: **{names}**.\n\nChcesz ją przywrócić czy zacząć z pustą mapą?",
         "menu_options": {
           "bring_back": "Przywróć moją rodzinę",
           "start_new": "Zacznij od nowa, bez nich"
@@ -63,8 +63,8 @@
       }
     },
     "abort": {
-      "already_configured": "Clan Radar jest już skonfigurowany.",
-      "no_remote_access": "Clan Radar wymaga, aby Twój Home Assistant był dostępny spoza domu, żeby telefony korzystające z danych komórkowych mogły wysyłać lokalizację.\n\nNajprościej: włącz dostęp zdalny Home Assistant Cloud (Nabu Casa). Darmowe alternatywy: Cloudflare Tunnel z własną domeną albo Tailscale. Zobacz przewodnik konfiguracji: {guide_url}\n\nNastępnie dodaj Clan Radar ponownie."
+      "already_configured": "Marauder’s Map jest już skonfigurowany.",
+      "no_remote_access": "Marauder’s Map wymaga, aby Twój Home Assistant był dostępny spoza domu, żeby telefony korzystające z danych komórkowych mogły wysyłać lokalizację.\n\nNajprościej: włącz dostęp zdalny Home Assistant Cloud (Nabu Casa). Darmowe alternatywy: Cloudflare Tunnel z własną domeną albo Tailscale. Zobacz przewodnik konfiguracji: {guide_url}\n\nNastępnie dodaj Marauder’s Map ponownie."
     },
     "error": {
       "bad_url": "Użyj pełnego adresu https, z którym telefony łączą się spoza domu, na przykład {example} (nie adresu IP ani nazwy .local).",
@@ -76,7 +76,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Opcje Clan Radar",
+        "title": "Opcje Marauder’s Map",
         "description": "Zarządzaj gospodarstwem domowym, połączeniem i ustawieniami śledzenia.",
         "menu_options": {
           "relay_setup": "Skonfiguruj gospodarstwo domowe",
@@ -86,7 +86,7 @@
         }
       },
       "settings": {
-        "title": "Opcje Clan Radar",
+        "title": "Opcje Marauder’s Map",
         "data": {
           "retention_days": "Przechowuj historię lokalizacji przez (dni)",
           "move_speed_mph": "Przełączaj telefony na śledzenie na żywo powyżej tej prędkości (mph; 15 mph to ok. 24 km/h)",
@@ -106,7 +106,7 @@
       },
       "relay_setup": {
         "title": "Utwórz swoje gospodarstwo domowe",
-        "description": "Podaj dane gospodarstwa domowego. Clan Radar sam skonfiguruje połączenie. Hasło do konta nie jest zapisywane w Home Assistant. Dostęp przez stronę pokazuje bieżące lokalizacje, za pośrednictwem hostowanej usługi, każdemu, kto zaloguje się na konto gospodarstwa. Włącz go tylko za zgodą domowników; historia podróży to osobna opcja.",
+        "description": "Podaj dane gospodarstwa domowego. Marauder’s Map sam skonfiguruje połączenie. Hasło do konta nie jest zapisywane w Home Assistant. Dostęp przez stronę pokazuje bieżące lokalizacje, za pośrednictwem hostowanej usługi, każdemu, kto zaloguje się na konto gospodarstwa. Włącz go tylko za zgodą domowników; historia podróży to osobna opcja.",
         "data": {
           "household_name": "Nazwa gospodarstwa domowego",
           "household_email": "Adres e-mail",
@@ -147,7 +147,7 @@
       "fields": {
         "member": {
           "name": "Członek",
-          "description": "Identyfikator członka Clan Radar"
+          "description": "Identyfikator członka Marauder’s Map"
         },
         "minutes": {
           "name": "Minuty",
@@ -161,7 +161,7 @@
       "fields": {
         "member": {
           "name": "Członek",
-          "description": "Identyfikator członka Clan Radar"
+          "description": "Identyfikator członka Marauder’s Map"
         }
       }
     },
@@ -171,7 +171,7 @@
       "fields": {
         "member": {
           "name": "Osoba",
-          "description": "Lokalizator Clan Radar lub identyfikator osoby."
+          "description": "Lokalizator Marauder’s Map lub identyfikator osoby."
         },
         "user": {
           "name": "Użytkownik Recorder",
@@ -193,19 +193,19 @@
         },
         "member": {
           "name": "Członek",
-          "description": "Potrzebne tylko wtedy, gdy Twoje konto jest połączone z więcej niż jedną osobą w Clan Radar."
+          "description": "Potrzebne tylko wtedy, gdy Twoje konto jest połączone z więcej niż jedną osobą w Marauder’s Map."
         }
       }
     }
   },
   "issues": {
     "family_found": {
-      "title": "Clan Radar jest pusty, ale twoja rodzina wciąż tu jest",
+      "title": "Marauder’s Map jest pusty, ale twoja rodzina wciąż tu jest",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Przywróć swoją rodzinę",
-            "description": "⚠️ **STOP: najpierw zrób kopię zapasową Home Assistanta.** Przejdź do **Ustawienia → System → Kopie zapasowe → Utwórz kopię teraz**, poczekaj, aż się skończy, i wróć tutaj.\n\nTo przywróci: **{names}**, wraz z linkami telefonów, historią lokalizacji, logowaniami Find My, adresami zapisanych miejsc, uprawnieniami i alertami utworzonymi na mapie. Clan Radar sam uruchomi się ponownie.\n\nTwoje wybory w sekcji Konfiguruj, na przykład tryb prywatny i czas przechowywania historii, nie są tym objęte. Sprawdź je potem ponownie.",
+            "description": "⚠️ **STOP: najpierw zrób kopię zapasową Home Assistanta.** Przejdź do **Ustawienia → System → Kopie zapasowe → Utwórz kopię teraz**, poczekaj, aż się skończy, i wróć tutaj.\n\nTo przywróci: **{names}**, wraz z linkami telefonów, historią lokalizacji, logowaniami Find My, adresami zapisanych miejsc, uprawnieniami i alertami utworzonymi na mapie. Marauder’s Map sam uruchomi się ponownie.\n\nTwoje wybory w sekcji Konfiguruj, na przykład tryb prywatny i czas przechowywania historii, nie są tym objęte. Sprawdź je potem ponownie.",
             "data": {
               "backup": "Kopia zapasowa jest zrobiona i zakończona"
             }

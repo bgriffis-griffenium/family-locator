@@ -1,6 +1,6 @@
 """Keep Home Assistant zones on OwnTracks iPhones in sync after setup.
 
-The setup link imports the zones once. Afterwards Clan Radar asks the phone
+The setup link imports the zones once. Afterwards Marauder’s Map asks the phone
 for its region inventory (``cmd waypoints``) and sends only the differences
 (``cmd setWaypoints``). OwnTracks iOS matches updates and deletions by ``rid``;
 a latitude outside the valid range removes exactly that region. Only regions

@@ -1,4 +1,4 @@
-"""Websocket commands used by the Clan Radar map card."""
+"""Websocket commands used by the Marauder’s Map card."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
 
 
 def _not_ready(connection, msg) -> None:
-    connection.send_error(msg["id"], "not_ready", "Clan Radar is not set up")
+    connection.send_error(msg["id"], "not_ready", "Marauder’s Map is not set up")
 
 
 def _not_allowed(connection, msg) -> None:
@@ -937,7 +937,7 @@ async def _home_change(hass: HomeAssistant, connection, msg: dict[str, Any], cha
 
 @websocket_api.websocket_command({
     vol.Required("type"): "clan_radar/home/set",
-    vol.Required("member"): str,  # a member, or the person entity of someone Clan Radar doesn't track
+    vol.Required("member"): str,  # a member, or the person entity of someone Marauder’s Map doesn't track
     vol.Required("zone"): vol.Any(None, str),  # None: back to the family's Home (zone.home)
 })
 @websocket_api.async_response

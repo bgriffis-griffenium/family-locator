@@ -225,7 +225,7 @@ def follow_roads(points: list[Point], answer: dict[str, Any] | None) -> tuple[li
     return line, total, off
 
 
-# ---------- what the rest of Clan Radar uses ----------
+# ---------- what the rest of Marauder’s Map uses ----------
 def _chunks(points: list[Point]) -> list[list[Point]]:
     out, cur, size = [], [points[0]], 0.0
     for p in points[1:]:

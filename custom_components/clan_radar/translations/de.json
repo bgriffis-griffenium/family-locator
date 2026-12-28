@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Willkommen bei Clan Radar",
+        "title": "Willkommen bei Marauder’s Map",
         "description": "Erstelle einen Haushalt, um die Handys deiner Familie automatisch zu verbinden, oder nutze deinen vorhandenen Fernzugriff auf Home Assistant. Die automatische Einrichtung nutzt einen optionalen gehosteten Verbindungsdienst; eine Portfreigabe ist nicht nötig.",
         "menu_options": {
           "relay_new": "Haushalt erstellen (empfohlen)",
@@ -18,12 +18,12 @@
         }
       },
       "direct": {
-        "title": "Clan Radar",
-        "description": "Die Handys der Familie senden ihren Standort über {via} an dieses Home Assistant.\n\nFüge nach der Einrichtung Personen über die Clan Radar-Karte hinzu und schick jeder Person ihren Einrichtungslink."
+        "title": "Marauder’s Map",
+        "description": "Die Handys der Familie senden ihren Standort über {via} an dieses Home Assistant.\n\nFüge nach der Einrichtung Personen über die Marauder’s Map-Karte hinzu und schick jeder Person ihren Einrichtungslink."
       },
       "relay_new": {
         "title": "Erstelle deinen Haushalt",
-        "description": "Gib die Daten deines Haushalts ein. Clan Radar richtet die Verbindung automatisch ein. Dein Kontopasswort wird nicht in Home Assistant gespeichert. Mit dem Webzugriff sieht jeder, der bei deinem Haushaltskonto angemeldet ist, über den gehosteten Dienst die aktuellen Standorte. Schalte ihn nur mit Zustimmung der Familienmitglieder ein; der Fahrtenverlauf ist eine eigene Option.",
+        "description": "Gib die Daten deines Haushalts ein. Marauder’s Map richtet die Verbindung automatisch ein. Dein Kontopasswort wird nicht in Home Assistant gespeichert. Mit dem Webzugriff sieht jeder, der bei deinem Haushaltskonto angemeldet ist, über den gehosteten Dienst die aktuellen Standorte. Schalte ihn nur mit Zustimmung der Familienmitglieder ein; der Fahrtenverlauf ist eine eigene Option.",
         "data": {
           "household_name": "Name des Haushalts",
           "household_email": "E-Mail-Adresse",
@@ -41,14 +41,14 @@
       },
       "bring_over": {
         "title": "Hol deine Familie herüber",
-        "description": "⚠️ **STOPP: Mach zuerst ein Home-Assistant-Backup.** Geh zu **Einstellungen → System → Backups → Jetzt sichern**, warte, bis es fertig ist, und komm dann hierher zurück.\n\nClan Radar hat deine Familie aus der Zeit vor dem Update gefunden.\n\nSetz das Häkchen und bestätige, um alles zu Clan Radar umzuziehen: Personen mit ihren Handys und Handy-Links, Standortverlauf, Find-My-Anmeldungen, Orte, Einstellungen und die auf der Karte erstellten Benachrichtigungen. Niemand muss sein Handy neu einrichten.\n\nDie Entitäten heißen danach clan_radar_… und behalten ihren Verlauf. Wenn du eigene Automationen oder Dashboards mit den alten Namen hast, pass sie danach an.",
+        "description": "⚠️ **STOPP: Mach zuerst ein Home-Assistant-Backup.** Geh zu **Einstellungen → System → Backups → Jetzt sichern**, warte, bis es fertig ist, und komm dann hierher zurück.\n\nMarauder’s Map hat deine Familie aus der Zeit vor dem Update gefunden.\n\nSetz das Häkchen und bestätige, um alles zu Marauder’s Map umzuziehen: Personen mit ihren Handys und Handy-Links, Standortverlauf, Find-My-Anmeldungen, Orte, Einstellungen und die auf der Karte erstellten Benachrichtigungen. Niemand muss sein Handy neu einrichten.\n\nDie Entitäten heißen danach clan_radar_… und behalten ihren Verlauf. Wenn du eigene Automationen oder Dashboards mit den alten Namen hast, pass sie danach an.",
         "data": {
           "backup": "Ich habe ein Backup gemacht und es ist fertig"
         }
       },
       "found": {
         "title": "Deine Familie ist noch da",
-        "description": "Clan Radar hat deine bisherige Familie gefunden: **{names}**.\n\nMöchtest du sie zurückholen oder mit einer leeren Karte anfangen?",
+        "description": "Marauder’s Map hat deine bisherige Familie gefunden: **{names}**.\n\nMöchtest du sie zurückholen oder mit einer leeren Karte anfangen?",
         "menu_options": {
           "bring_back": "Meine Familie zurückholen",
           "start_new": "Neu anfangen, ohne sie"
@@ -63,8 +63,8 @@
       }
     },
     "abort": {
-      "already_configured": "Clan Radar ist bereits eingerichtet.",
-      "no_remote_access": "Clan Radar braucht ein Home Assistant, das von außerhalb deines Zuhauses erreichbar ist, damit Handys auch über mobile Daten ihren Standort senden können.\n\nAm einfachsten: Schalte den Fernzugriff von Home Assistant Cloud (Nabu Casa) ein. Kostenlose Alternativen: ein Cloudflare Tunnel mit eigener Domain oder Tailscale. Siehe die Einrichtungsanleitung: {guide_url}\n\nFüge Clan Radar danach erneut hinzu."
+      "already_configured": "Marauder’s Map ist bereits eingerichtet.",
+      "no_remote_access": "Marauder’s Map braucht ein Home Assistant, das von außerhalb deines Zuhauses erreichbar ist, damit Handys auch über mobile Daten ihren Standort senden können.\n\nAm einfachsten: Schalte den Fernzugriff von Home Assistant Cloud (Nabu Casa) ein. Kostenlose Alternativen: ein Cloudflare Tunnel mit eigener Domain oder Tailscale. Siehe die Einrichtungsanleitung: {guide_url}\n\nFüge Marauder’s Map danach erneut hinzu."
     },
     "error": {
       "bad_url": "Verwende die vollständige https-Adresse, die Handys von außerhalb deines Zuhauses erreichen, zum Beispiel {example} (keine IP-Adresse und kein .local-Name).",
@@ -76,7 +76,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Clan Radar-Optionen",
+        "title": "Marauder’s Map-Optionen",
         "description": "Verwalte deinen Haushalt, die Verbindung und die Ortungseinstellungen.",
         "menu_options": {
           "relay_setup": "Haushalt einrichten",
@@ -86,7 +86,7 @@
         }
       },
       "settings": {
-        "title": "Clan Radar-Optionen",
+        "title": "Marauder’s Map-Optionen",
         "data": {
           "retention_days": "Standortverlauf aufbewahren (Tage)",
           "move_speed_mph": "Handys ab dieser Geschwindigkeit auf Live-Ortung umschalten (mph; 15 mph sind etwa 24 km/h)",
@@ -106,7 +106,7 @@
       },
       "relay_setup": {
         "title": "Erstelle deinen Haushalt",
-        "description": "Gib die Daten deines Haushalts ein. Clan Radar richtet die Verbindung automatisch ein. Dein Kontopasswort wird nicht in Home Assistant gespeichert. Mit dem Webzugriff sieht jeder, der bei deinem Haushaltskonto angemeldet ist, über den gehosteten Dienst die aktuellen Standorte. Schalte ihn nur mit Zustimmung der Familienmitglieder ein; der Fahrtenverlauf ist eine eigene Option.",
+        "description": "Gib die Daten deines Haushalts ein. Marauder’s Map richtet die Verbindung automatisch ein. Dein Kontopasswort wird nicht in Home Assistant gespeichert. Mit dem Webzugriff sieht jeder, der bei deinem Haushaltskonto angemeldet ist, über den gehosteten Dienst die aktuellen Standorte. Schalte ihn nur mit Zustimmung der Familienmitglieder ein; der Fahrtenverlauf ist eine eigene Option.",
         "data": {
           "household_name": "Name des Haushalts",
           "household_email": "E-Mail-Adresse",
@@ -147,7 +147,7 @@
       "fields": {
         "member": {
           "name": "Mitglied",
-          "description": "Clan Radar-Mitglieds-ID"
+          "description": "Marauder’s Map-Mitglieds-ID"
         },
         "minutes": {
           "name": "Minuten",
@@ -161,7 +161,7 @@
       "fields": {
         "member": {
           "name": "Mitglied",
-          "description": "Clan Radar-Mitglieds-ID"
+          "description": "Marauder’s Map-Mitglieds-ID"
         }
       }
     },
@@ -171,7 +171,7 @@
       "fields": {
         "member": {
           "name": "Mitglied",
-          "description": "Clan Radar-Tracker oder Mitglieds-ID."
+          "description": "Marauder’s Map-Tracker oder Mitglieds-ID."
         },
         "user": {
           "name": "Recorder-Benutzer",
@@ -193,19 +193,19 @@
         },
         "member": {
           "name": "Mitglied",
-          "description": "Nur nötig, wenn dein Login mit mehr als einer Person in Clan Radar verbunden ist."
+          "description": "Nur nötig, wenn dein Login mit mehr als einer Person in Marauder’s Map verbunden ist."
         }
       }
     }
   },
   "issues": {
     "family_found": {
-      "title": "Clan Radar ist leer, aber deine Familie ist noch da",
+      "title": "Marauder’s Map ist leer, aber deine Familie ist noch da",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Hol deine Familie zurück",
-            "description": "⚠️ **STOPP: Mach zuerst ein Home-Assistant-Backup.** Geh zu **Einstellungen → System → Backups → Jetzt sichern**, warte, bis es fertig ist, und komm dann hierher zurück.\n\nDamit kommen **{names}** zurück: Handy-Links, Standortverlauf, Find-My-Anmeldungen, gespeicherte Adressen von Orten, Berechtigungen und die auf der Karte erstellten Benachrichtigungen. Clan Radar startet von selbst neu.\n\nDeine Einstellungen unter „Konfigurieren“, zum Beispiel der private Modus und wie lange der Verlauf bleibt, gehören nicht dazu. Prüf sie danach noch einmal.",
+            "description": "⚠️ **STOPP: Mach zuerst ein Home-Assistant-Backup.** Geh zu **Einstellungen → System → Backups → Jetzt sichern**, warte, bis es fertig ist, und komm dann hierher zurück.\n\nDamit kommen **{names}** zurück: Handy-Links, Standortverlauf, Find-My-Anmeldungen, gespeicherte Adressen von Orten, Berechtigungen und die auf der Karte erstellten Benachrichtigungen. Marauder’s Map startet von selbst neu.\n\nDeine Einstellungen unter „Konfigurieren“, zum Beispiel der private Modus und wie lange der Verlauf bleibt, gehören nicht dazu. Prüf sie danach noch einmal.",
             "data": {
               "backup": "Ich habe ein Backup gemacht und es ist fertig"
             }
