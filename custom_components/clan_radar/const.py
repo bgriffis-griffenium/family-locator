@@ -66,6 +66,7 @@ STATUS_NO_SIGNAL = "no_signal"
 STATUS_PHONE_DEAD = "phone_dead"
 STATUS_LOCATION_OFF = "location_off"
 STATUS_WAITING = "waiting_for_phone"
+STATUS_PAUSED = "paused"
 
 SOURCE_OWNTRACKS = "owntracks"  # otherwise a source is a device_tracker entity id
 SOURCE_FINDMY = "findmy"  # Apple Find My, signed in by the person themselves

@@ -28,6 +28,7 @@ from .const import (
     STATUS_PHONE_DEAD,
     STATUS_STATIONARY,
     STATUS_WAITING,
+    STATUS_PAUSED,
 )
 from .hub import ClanRadar, member_device_info
 from .i18n import tr
@@ -96,6 +97,7 @@ OFF_LABELS = {
     STATUS_PHONE_DEAD: "Phone off",
     STATUS_LOCATION_OFF: "Location off",
     STATUS_WAITING: "Not connected yet",
+    STATUS_PAUSED: "Location paused",
 }
 MOVING = ("Driving", "Walking")
 ICONS = {"Home": "mdi:home", "Driving": "mdi:car", "Walking": "mdi:walk", "Here": "mdi:map-marker-check", "Away": "mdi:map-marker-outline"}

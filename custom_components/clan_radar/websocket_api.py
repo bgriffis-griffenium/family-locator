@@ -11,7 +11,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from . import access, checkin, days_off, driving, geocoder, home_updates, one_time, spots, valhalla, walks
+from . import access, checkin, days_off, driving, geocoder, home_updates, one_time, pause, spots, valhalla, walks
 from .addresses import NotReachable
 from .const import (
     CONF_PRIVATE_MODE, CONF_SPEEDING_MPH, DOMAIN, INVITE_HOURS, SIGNAL_MEMBER_UPDATED, SOURCE_FINDMY, SOURCE_OWNTRACKS,
@@ -30,6 +30,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
         ws_access_list, ws_access_set, ws_hidden_set, ws_color_set, ws_things_set, ws_sources, ws_set_source, ws_set_app_backup, ws_findmy_link, ws_findmy_stop,
         ws_settings_set, ws_home_updates_set, ws_walks_set, ws_places_set, ws_address_set, ws_geocode, ws_roads_match, ws_roads_home, ws_roads_route,
         ws_home_set, ws_travel_set, ws_travel_end, ws_checkin, ws_checkins, ws_checkin_subs,
+        ws_pause, ws_pause_allow,
         ws_days_off_set, ws_days_off_remove, ws_one_time_set, ws_one_time_phones, ws_one_time_remove,
     ):
         websocket_api.async_register_command(hass, cmd)
@@ -83,7 +84,8 @@ def ws_members(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     see = perms["see"]
     connection.send_result(msg["id"], {
         "card": CARD_VERSION,  # the card refreshes itself when the page it's on is older
-        "members": [fl.member_info(mid) for mid in fl.members if access.can_see(fl, user, mid)],
+        "members": [fl.member_info(mid) | {"may_pause": fl.may_pause(user, mid)}
+                    for mid in fl.members if access.can_see(fl, user, mid)],
         "now": int(time.time()),
         "admin": bool(user and user.is_admin),
         "me": perms,
@@ -962,3 +964,46 @@ async def ws_travel_set(hass: HomeAssistant, connection, msg: dict[str, Any]) ->
 @websocket_api.async_response
 async def ws_travel_end(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     await _home_change(hass, connection, msg, lambda fl: fl.async_end_travel(msg["member"]))
+
+
+# ---------- pause my location (pause.py) ----------
+@websocket_api.websocket_command({
+    vol.Required("type"): "clan_radar/pause",
+    vol.Required("member"): str,
+    vol.Required("for"): vol.Any(None, vol.In(pause.CHOICES)),  # None: resume
+})
+@websocket_api.async_response
+async def ws_pause(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Your own location only. An admin may also resume someone, never pause them."""
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    mid, user = msg["member"], connection.user
+    if mid not in fl.members or user is None:
+        return connection.send_error(msg["id"], "not_found", "Unknown member")
+    if msg["for"] is None:
+        if not (user.is_admin or access.is_own(fl, user, mid)):
+            return _not_allowed(connection, msg)
+        await fl.async_resume(mid)
+    else:
+        if not fl.may_pause(user, mid):
+            return _not_allowed(connection, msg)
+        await fl.async_pause(mid, msg["for"])
+    connection.send_result(msg["id"], {"pause": pause.active(fl.members[mid])})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "clan_radar/pause/allow",
+    vol.Required("member"): str,
+    vol.Required("allowed"): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_pause_allow(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    if msg["member"] not in fl.members:
+        return connection.send_error(msg["id"], "not_found", "Unknown member")
+    await fl.async_allow_pause(msg["member"], msg["allowed"])
+    connection.send_result(msg["id"], {"allowed": msg["allowed"]})

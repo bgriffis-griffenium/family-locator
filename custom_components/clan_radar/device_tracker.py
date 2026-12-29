@@ -49,7 +49,7 @@ class MemberTracker(TrackerEntity):
 
     @property
     def _p(self) -> dict[str, Any] | None:
-        return self._fl.last.get(self._mid)
+        return None if self._fl.hidden(self._mid) else self._fl.last.get(self._mid)
 
     @property
     def source_type(self) -> SourceType:

@@ -1,8 +1,8 @@
-// Marauder’s Map card v2.29.32  https://github.com/hurrell87/Clan-Radar
+// Marauder’s Map card v2.29.33  https://github.com/hurrell87/Clan-Radar
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
-  const CARD_VER = '2.29.32';
+  const CARD_VER = '2.29.33';
   const WEB_PORTAL = ['/relay/account','/account'].includes(location.pathname);
   const ASSET_ROOT = WEB_PORTAL ? location.pathname + '/assets' : '/clan_radar_static';
   // Served by the integration itself (no CDN): works without internet access to unpkg and can't be swapped out.
@@ -237,7 +237,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Parked and fine: the latest sign of life (OwnTracks or the phone's Home Assistant app). Otherwise the last location.
   const seenAt = (st) => (st && st.attributes && ((!FL_STATUS[st.attributes.status] && st.attributes.last_checked) || st.attributes.last_seen)) || (st && st.last_updated);
-  const FL_STATUS_EN = { no_signal: 'No signal', phone_dead: 'Phone off or battery dead', location_off: 'Location turned off', waiting_for_phone: 'Waiting for phone to connect' };
+  const FL_STATUS_EN = { no_signal: 'No signal', phone_dead: 'Phone off or battery dead', location_off: 'Location turned off', paused: 'Location paused', waiting_for_phone: 'Waiting for phone to connect' };
   const FL_STATUS = new Proxy(FL_STATUS_EN, { get: (o, k) => (o[k] == null ? undefined : tr(o[k])) });
   // A person with a Marauder’s Map phone is placed by that phone only. Without this, a second
   // tracker (like the Home Assistant app still sharing location) makes them jump between spots.
@@ -295,6 +295,15 @@
       const dts = st.attributes.device_trackers || [];
       const own = flOwners[id];
       const list = own && states[own] && !dts.includes(own) ? [own, ...dts] : dts;
+      // Paused: no position at all, not the one their Home Assistant app has.
+      const paused = list.find((t) => states[t] && states[t].attributes.member_id && states[t].attributes.status === 'paused');
+      if (paused) {
+        const attrs = Object.assign({}, st.attributes, { source: paused, device_trackers: list });
+        delete attrs.latitude; delete attrs.longitude; delete attrs.gps_accuracy;
+        out = out || Object.assign({}, states);
+        out[id] = Object.assign({}, st, { state: 'unknown', attributes: attrs });
+        continue;
+      }
       const fl = list.find((t) => t.startsWith('device_tracker.') && states[t] && (t.startsWith('device_tracker.clan_radar_') || states[t].attributes.member_id) && states[t].attributes.latitude != null);
       if (list === dts && (!fl || st.attributes.source === fl)) continue;
       out = out || Object.assign({}, states);
@@ -4292,11 +4301,13 @@
         if (one) {
           const inZone = { condition: 'zone', entity_id: people[0], zone: r.zone };
           conditions.push(notLeft ? inZone : { condition: 'not', conditions: [inZone] });
+          // Paused (or no location at all) is not "hasn't arrived".
+          if (!notLeft) conditions.push({ condition: 'not', conditions: [{ condition: 'state', entity_id: people[0], state: 'unknown' }] });
           msg = notLeft ? tr("{who} hasn't left {place} yet (it's {time})", { who, place, time: clock }) : tr("{who} hasn't arrived at {place} yet (it's {time})", { who, place, time: clock });
         } else {
           // Checked for each person at that time; only those it applies to are named.
           const there = `{{ repeat.item in (state_attr('${r.zone}', 'persons') or []) }}`;
-          perPerson = { there: notLeft ? there : there.replace('{{ ', '{{ not (').replace(' }}', ') }}'),
+          perPerson = { there: notLeft ? there : there.replace('{{ ', "{{ not is_state(repeat.item, 'unknown') and not (").replace(' }}', ') }}'),
             msg: notLeft ? tr("{who} hasn't left {place} yet (it's {time})", { who: itemWho, place, time: clock }) : tr("{who} hasn't arrived at {place} yet (it's {time})", { who: itemWho, place, time: clock }) };
         }
       }
@@ -5278,6 +5289,17 @@
         } catch (e) { this._flash = tr("Couldn't change that: {err}", { err: ((e && e.message) || e) }); }
         this._sig = ''; return this._update();
       }
+      if (act === 'pause-set' || act === 'pause-resume' || act === 'pause-allow') {
+        const member = el.dataset.id;
+        const msg = act === 'pause-allow' ? { type: 'clan_radar/pause/allow', member, allowed: !!el.dataset.on }
+          : { type: 'clan_radar/pause', member, for: act === 'pause-set' ? el.dataset.for : null };
+        try {
+          await h.callWS(msg);
+          if (act !== 'pause-allow') this._flash = act === 'pause-set' ? tr('Your location is paused.') : tr('Location is back on.');
+          this._homeRefresh();
+        } catch (e) { this._flash = tr("Couldn't change that: {err}", { err: ((e && e.message) || e) }); }
+        this._sig = ''; return this._update();
+      }
       if (act === 'kid-toggle') {
         const pid = el.dataset.id;
         const makeKid = !this._isKid(pid);
@@ -5565,7 +5587,7 @@
     }
 
     _phonesHtml() {
-      const lbl = { live: tr('Live'), online: tr('Online'), stationary: tr('Online'), no_signal: tr('No signal'), phone_dead: tr('Phone off'), location_off: tr('Location off'), waiting_for_phone: tr('Not connected yet') };
+      const lbl = { live: tr('Live'), online: tr('Online'), stationary: tr('Online'), no_signal: tr('No signal'), phone_dead: tr('Phone off'), location_off: tr('Location off'), paused: tr('Location paused'), waiting_for_phone: tr('Not connected yet') };
       const ok = (m) => ['live', 'online', 'stationary'].includes(m.status) && !quietLong(m) && !m.silent_hours;
       const list = this._fl || [];
       const open = !!this._phonesOpen;
@@ -5918,6 +5940,26 @@
 
     _homeRefresh() { this._flAt = 0; this._sig = ''; this._update(); this._flPoll(); }
 
+    // Pause my location: your own, on your page. Kids only if an admin allows it.
+    _pauseBoxHtml(pid) {
+      if (WEB_PORTAL || !this._flOk) return '';
+      const mid = this._flMemberOf(pid), m = mid && (this._fl || []).find((x) => x.id === mid);
+      if (!m) return '';
+      const admin = this._realAdmin(), kid = m.kid || this._isKidPerson(pid), first = this._first(pid);
+      const btn = (act, label, extra = '') => `<button class="btn small ghost" data-act="${act}" data-id="${esc(mid)}"${extra}>${label}</button>`;
+      let out = '';
+      if (m.pause) {
+        const when = m.pause.until && new Date(m.pause.until * 1000).toLocaleString(LOC(), { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+        out += `<div class="sub"><ha-icon icon="mdi:map-marker-off-outline"></ha-icon>${esc(when ? tr('Location paused until {when}.', { when }) : tr('Location paused until turned back on.'))}</div>`;
+        if (this._isOwn(pid) || admin) out += `<div class="row">${btn('pause-resume', tr('Resume location'))}</div>`;
+      } else if (m.may_pause) {
+        out += `<div class="sub"><ha-icon icon="mdi:map-marker-off-outline"></ha-icon>${tr('Pause my location: nothing is recorded or shown while paused, and crash check and arrival alerts stop for you.')}</div>`
+          + `<div class="row">${[['hour', tr('1 hour')], ['tomorrow', tr('Until tomorrow')], ['indefinite', tr('Until I resume')]].map(([v, l]) => btn('pause-set', l, ` data-for="${v}"`)).join('')}</div>`;
+      }
+      if (admin && kid) out += `<div class="row">${btn('pause-allow', m.pause_ok ? esc(tr('{name} may pause ✓ (tap to undo)', { name: first })) : esc(tr('Let {name} pause location', { name: first })), ` data-on="${m.pause_ok ? '' : '1'}"`)}</div>`;
+      return out ? `<div class="pausebox">${out}</div>` : '';
+    }
+
     // Their own Home and travel mode (#116), on their page. They change it themselves (kids can't); admins for anyone.
     _homeBoxHtml(pid) {
       if (WEB_PORTAL || !this._flOk || !pid.startsWith('person.')) return '';
@@ -5997,6 +6039,7 @@
         + this._ciButtonHtml(pid)
         + (this._flMemberOf(pid) && this._canHist(pid) ? `<div class="row"><button class="btn small" data-act="drv-open" data-id="${esc(this._flMemberOf(pid))}" data-back="${esc(pid)}"><ha-icon icon="mdi:steering"></ha-icon>${tr('Driving report')}</button></div>` : '')
         + this._homeBoxHtml(pid)
+        + this._pauseBoxHtml(pid)
         + (this._isAdmin() ? `<div class="row acts"><button class="btn small ghost" data-act="new-alert" data-for="${esc(pid)}">${tr('+ New alert for {name}', { name: esc(first) })}</button>${WEB_PORTAL || a.latitude == null ? '' : `<button class="btn small ghost" data-act="addr-fix" data-id="${esc(pid)}"><ha-icon icon="mdi:map-marker-question-outline"></ha-icon>${tr('Wrong address?')}</button>`}${WEB_PORTAL ? '' : `<button class="btn small ghost" data-act="color-open" data-id="${esc(pid)}"><span class="swdot" style="background:${this._color(pid)}"></span>${tr('Color')}</button>`}${!this._isOwn(pid) && (pid.startsWith('person.') || this._flMemberOf(pid)) ? `<button class="btn small ghost" data-act="kid-toggle" data-id="${esc(pid)}">${this._isKid(pid) ? tr('Kid ✓ (tap to undo)') : tr('Mark as kid')}</button>` : ''}${a.user_id && a.user_id !== this._hass.user.id ? `<button class="btn small ghost" data-act="acc-open" data-uid="${esc(a.user_id)}" data-pid="${esc(pid)}"><ha-icon icon="mdi:account-lock-outline"></ha-icon>${tr('Permissions')}</button>` : ''}${!this._isOwn(pid) && this._flOk ? `<button class="btn small ghost" data-act="hide-person" data-id="${esc(pid)}"><ha-icon icon="mdi:eye-off-outline"></ha-icon>${this._confirm === 'hide:' + pid ? tr('Tap again to hide') : tr('Hide from map')}</button>` : ''}</div>` : '');
       if (this._isAdmin() && this._isKidPerson(pid) && this._kidIsAdmin(pid)) html += `<div class="warn"><div class="wi"><ha-icon icon="mdi:information-outline" style="color:#ffb020"></ha-icon><span>${esc(this._kidAdminText(pid))}</span></div></div>`;
       const auto = this._autoSource(pid);

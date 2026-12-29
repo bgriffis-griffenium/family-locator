@@ -36,7 +36,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import IntegrationNotLoaded, async_get_loaded_integration
 from homeassistant.util import dt as dt_util, slugify
 
-from . import access, days_off, driving, home_updates, import_otr, movement, valhalla, walks
+from . import access, days_off, driving, home_updates, import_otr, movement, pause, valhalla, walks
 from .access import async_grandfather
 from .const import (
     APP_MOVED_M,
@@ -83,6 +83,7 @@ from .const import (
     STATUS_PHONE_DEAD,
     STATUS_STATIONARY,
     STATUS_WAITING,
+    STATUS_PAUSED,
     SILENT_SECONDS,
     SOURCE_FINDMY,
     SOURCE_OWNTRACKS,
@@ -500,10 +501,13 @@ class ClanRadar:
         if any([self._keep_app_charging(m) for m in self.members.values()]):  # a list: look at everyone
             await self._save()
         for mid, m in self.members.items():
-            self._maybe_end_drive(mid, m, now)
-            self._maybe_recheck(mid, m, now)
-            self._maybe_app_backup(mid, m, now)
-            self._maybe_drive_home(mid, now)
+            if m.get("pause") and not pause.active(m, now):
+                await self.async_resume(mid)  # it ran out
+            if not pause.active(m, now):
+                self._maybe_end_drive(mid, m, now)
+                self._maybe_recheck(mid, m, now)
+                self._maybe_app_backup(mid, m, now)
+                self._maybe_drive_home(mid, now)
             async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
         await self._maybe_week_stats(now)
 
@@ -743,6 +747,8 @@ class ClanRadar:
     @callback
     def _maybe_drive_home(self, mid: str, now: float) -> None:
         """Keep a by-road distance and time home for anyone who isn't home."""
+        if self.hidden(mid):
+            return
         if mid in self._removing:
             return
         if self.private_mode and not self.valhalla_urls:
@@ -984,7 +990,7 @@ class ClanRadar:
         """
         m, p, now = self.members[mid], self.last.get(mid), time.time()
         kind = m.get("source_kind") or "owntracks"
-        if not p or kind == "other":
+        if not p or kind == "other" or self.hidden(mid):
             return None
         heard = max(self._checked_at(mid) or 0, self._heard_at(m, p))
         if self.is_owntracks(m):
@@ -1092,7 +1098,7 @@ class ClanRadar:
     @callback
     def _backup_state(self, mid: str, st: State) -> None:
         m = self.members.get(mid)
-        if not m or not self.is_owntracks(m):
+        if not m or not self.is_owntracks(m) or pause.active(m):
             return
         now = time.time()
         if not self._ot_quiet(mid, now):
@@ -1694,6 +1700,8 @@ class ClanRadar:
             if t in ("location", "transition") and "lat" in msg and "lon" in msg:
                 if not self.is_owntracks(m):
                     continue  # someone switched this person to another tracker; the OwnTracks phone is ignored
+                if pause.covered(m, _stamp(msg.get("tst")) or time.time()):
+                    continue  # paused: no point, and no live mode from leaving a place
                 before = self.last.get(mid)
                 if await self._add_point(mid, msg):
                     changed = True
@@ -1796,6 +1804,8 @@ class ClanRadar:
                 "backfilled": 1 if now - tst > BACKFILL_SECONDS else 0,
             }
         except (TypeError, ValueError, OverflowError):
+            return False
+        if pause.covered(self.members.get(mid) or {}, p["tst"]):
             return False
         # float() takes "Infinity", and one saved kept Marauder’s Map from starting (#190). NaN fails both tests too.
         if not (-90 <= p["lat"] <= 90 and -180 <= p["lon"] <= 180):
@@ -2047,7 +2057,7 @@ class ClanRadar:
 
     def speed_mph(self, mid: str) -> float:
         p = self.last.get(mid)
-        if not p or time.time() - p["tst"] > 180:
+        if not p or self.hidden(mid) or time.time() - p["tst"] > 180:
             return 0.0
         return round(self._mph(p), 1)
 
@@ -2201,7 +2211,7 @@ class ClanRadar:
         out = self._pending.pop(mid, [])
         # Share everyone else's latest position so the OwnTracks map shows the family too.
         for other, om in self.members.items():
-            if other == mid or other in self._removing or other not in self.last:
+            if other == mid or other in self._removing or other not in self.last or self.hidden(other):
                 continue
             lp = self.last[other]
             topic = f"owntracks/{other}/phone"
@@ -2273,11 +2283,61 @@ class ClanRadar:
         since = self.stay_since(mid)
         return mph < 2 or (mph < 5 and since is not None and p["tst"] - since >= STOP_MINUTES * 60)
 
+    # ---------- pause my location (pause.py) ----------
+    def hidden(self, mid: str) -> bool:
+        """Paused, or resumed and not heard from since: nothing about where they are is shown."""
+        m = self.members.get(mid) or {}
+        if pause.active(m):
+            return True
+        since = m.get("resumed_at")
+        return bool(since) and (self.last.get(mid) or {}).get("tst", 0) < since
+
+    def may_pause(self, user, mid: str) -> bool:
+        m = self.members[mid]
+        return pause.may_pause(access.is_own(self, user, mid), self.is_kid(mid), bool(m.get("pause_ok")))
+
+    async def async_pause(self, mid: str, choice: str) -> None:
+        pause.start(self.members[mid], choice, time.time(), dt_util.now())
+        self.members[mid].pop("resumed_at", None)
+        # Forget what's going on right now, so nothing carries on about them: live mode, a drive home, a crash check.
+        self._recent.pop(mid, None)
+        self._held_spots.pop(mid, None)
+        self.drive.pop(mid, None)
+        self.watch_until.pop(mid, None)
+        self._unreachable.pop(mid, None)
+        if mid in self._app_active:
+            self._app_stop(mid)
+        if self.safety:
+            self.safety.cases.pop(mid, None)
+        self._set_mode(mid, MODE_SIGNIFICANT)
+        await self._save()
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+
+    async def async_resume(self, mid: str) -> None:
+        now = time.time()
+        if not pause.finish(self.members[mid], now):
+            return
+        self.members[mid]["resumed_at"] = int(now)
+        q = self._pending.setdefault(mid, [])
+        if not any(c.get("action") == "reportLocation" for c in q):
+            q.append({"_type": "cmd", "action": "reportLocation"})
+        await self._save()
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+
+    async def async_allow_pause(self, mid: str, allowed: bool) -> None:
+        self.members[mid]["pause_ok"] = bool(allowed)
+        if not allowed and self.is_kid(mid):
+            await self.async_resume(mid)
+        await self._save()
+        async_dispatcher_send(self.hass, SIGNAL_MEMBER_UPDATED.format(mid))
+
     # ---------- status ----------
     def status(self, mid: str) -> dict[str, Any]:
         m = self.members[mid]
         p = self.last.get(mid)
         now = time.time()
+        if self.hidden(mid):
+            return {"status": STATUS_PAUSED, "age": None, "quiet": None, "since": None}
         if not p:
             return {"status": STATUS_WAITING, "age": None, "quiet": None, "since": None}
         age = now - p["tst"]
@@ -2333,6 +2393,8 @@ class ClanRadar:
 
     def motion(self, mid: str, now: float | None = None) -> str | None:
         """drive, drive_stopped, walk or stop right now, with stop-and-go traffic kept as a drive (movement.py)."""
+        if self.hidden(mid):
+            return None
         now = time.time() if now is None else now
         pts = [q for q in self._recent.get(mid, ()) if q["tst"] >= now - 20 * 60]
         last = self.last.get(mid)
@@ -2367,7 +2429,7 @@ class ClanRadar:
     def pin(self, mid: str) -> dict[str, Any] | None:
         """Where to show them: the parked spot while they're staying somewhere, otherwise the newest reading."""
         p = self.last.get(mid)
-        if not p:
+        if not p or self.hidden(mid):
             return None
         s = self.spot(mid)
         return s if s else {"lat": p["lat"], "lon": p["lon"], "acc": p.get("acc")}
@@ -2394,7 +2456,10 @@ class ClanRadar:
             "motion": self.motion(mid),
         }
         info["person_gone"] = self.person_gone(m)
-        if p:
+        running = pause.active(m)
+        info["pause"] = {"until": running["until"]} if running else None
+        info["pause_ok"] = bool(m.get("pause_ok"))
+        if p and not self.hidden(mid):
             info["last"] = {k: p.get(k) for k in ("tst", "lat", "lon", "acc", "vel", "batt", "bs", "conn", "backfilled")}
             info["spot"] = self.spot(mid)
             info["silent_hours"] = self.silent_hours(mid)

@@ -1,5 +1,10 @@
 # Changelog
 
+## Our fork: Pause my location
+- Adults can pause their own location from their page on the map: 1 hour, until tomorrow, or until turned back on. Nothing taken
+  during a pause is saved, also when the phone sends it later. An admin can allow a particular kid.
+- Paused people show as "Location paused" with no pin. Their tracker has no position, so Home Assistant says neither home nor away.
+
 ## 0.9.8.22
 > [!CAUTION]
 > **🛑 Make a Home Assistant backup before you update:** Settings → System → Backups → Back up now. Coming from 0.9.1 or older?

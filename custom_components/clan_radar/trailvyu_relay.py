@@ -284,6 +284,8 @@ def start_relay(fl):
 
 def shown_point(fl, mid):
     """The newest reading, placed where the map shows them (the steady parked spot, hub.pin)."""
+    if getattr(fl, "hidden", None) and fl.hidden(mid):
+        return {}
     point = fl.last.get(mid) or {}
     pin = fl.pin(mid) if point and hasattr(fl, "pin") else None
     return {**point, **pin} if pin else point
