@@ -8,11 +8,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from .stay import KMH_TO_MPH, meters
+from .stay import GOOD_ACC_M, KMH_TO_MPH, STILL_MPH, meters
 
 NEAR_M = 60        # a parked phone's readings land within this of each other
-GOOD_ACC_M = 50    # readings less sure than this don't help
-STILL_MPH = 3
 FIX_M = 25         # a corrected address counts this far from where it was corrected (82 ft)
 SAME_M = 8         # correcting it again this close replaces it; the house next door keeps its own
 MAX_FIXES = 500
@@ -45,12 +43,13 @@ def parked_spot(points: Iterable[dict[str, Any]], last: dict[str, Any], since: i
     One reading can be a house or two off, and a phone that wakes up often sends a rough one first. So the pin stays
     where most of the last few sure readings are, a rough reading near it never moves it, and it moves as soon as the
     two newest readings are sharp and agree they're somewhere else (a Wi-Fi guess can repeat the same wrong spot, so
-    readings that are only fairly sure don't move it on their own). None when there's nothing sure to go by, or a newer rough reading
-    is clearly somewhere else (then the caller shows that reading).
+    readings that are only fairly sure don't move it on their own). None when there's nothing sure to go by, or
+    corroborated rough readings are clearly somewhere else (then the caller shows that reading).
     """
     seen: set[int] = set()
     good: list[dict[str, Any]] = []
-    for p in [*points, last]:
+    every = [*points, last]
+    for p in every:
         if p is None or p.get("tst") is None or p["tst"] in seen:
             continue
         seen.add(p["tst"])
@@ -83,8 +82,19 @@ def parked_spot(points: Iterable[dict[str, Any]], last: dict[str, Any], since: i
         "acc": max(5.0, min(float(q["acc"]) for q in cluster)),
     }
     if last["tst"] > good[-1]["tst"]:
-        # A newer reading too rough to count: it only moves the pin when it can't still be here.
-        if meters(last["lat"], last["lon"], spot["lat"], spot["lon"]) > float(last.get("acc") or 0) + NEAR_M:
+        # A newer reading too rough to count. One alone never moves the pin: a parked phone's first fix as it
+        # wakes can be a cell/wifi-scan guess kilometres off with a zero speed — even outside its own accuracy
+        # circle — and home again within seconds (#233). It moves the pin when the phone is moving, or when a
+        # second reading since the sure ones ended agrees they're away: a real departure is a burst, not one.
+        def away(p: dict[str, Any]) -> bool:
+            return meters(p["lat"], p["lon"], spot["lat"], spot["lon"]) > float(p.get("acc") or 0) + NEAR_M
+
+        if away(last):
+            moving = (last.get("vel") or 0) * KMH_TO_MPH >= STILL_MPH
+            second = [q for q in every if q is not None and q.get("tst") is not None
+                      and good[-1]["tst"] < q["tst"] < last["tst"] and away(q)]
+            if not moving and not second:
+                return spot
             return None
     return spot
 

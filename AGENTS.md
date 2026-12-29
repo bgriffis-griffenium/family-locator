@@ -146,6 +146,12 @@ turns out to be our bug, add a line here in the same pull request, with a test t
   called `id`. `test_no_command_calls_a_field_id` fails without the fix.
 - **Instructions were written from memory and named the wrong folder.** *Check:* follow the steps yourself on a test system
   before giving them to anyone.
+- **A parked Android phone's wake-up fix flipped the zone for a second or two (0.9.8.22 and older, #233, found by a user).** A phone in
+  battery saver went quiet, then sent one rough, still location (acc 500-600 m) kilometres from home before it got a good fix.
+  Clan Radar's pin and stay took that one reading as leaving, so Home Assistant marked the person away and "left home" automations
+  fired. *Check:* a stay and a pin are tested with one rough, still reading far away after a quiet spell and sure readings at home,
+  and with a second rough reading or any speed or good fix to show a real departure. `tests/test_steady_pin.py` and
+  `tests/test_v087.py` fail without the fix.
 
 ## What this is
 
@@ -245,6 +251,13 @@ of the buttons as they appear in the card.
 - **The Family Locator web app is cancelled** (Dec 16, 2026). Don't start it unless Jonathan asks.
 
 ## Handoff log
+
+- 2026-12-29: 0.9.8.23, from main: #233, the same fix as 0.9.9b34 in the beta (PR #234). One rough, still reading (over
+  `GOOD_ACC_M`, under `STILL_MPH`) no longer ends a stay or moves `parked_spot` on its own. `StayTracker` holds it as `_doubt` until
+  a second rough reading away, or a sure or moving reading; a reading that fits the place before is a homecoming, not doubt.
+  `parked_spot` returns the spot until the phone is moving or a second rough reading agrees it is away. `GOOD_ACC_M` and `STILL_MPH`
+  moved to `stay.py`. Tests: `tests/test_steady_pin.py`, `tests/test_v087.py`; the real phone report is on #233. Not tried on a real
+  phone after the fix.
 
 - 2026-12-28: 0.9.8.22 on branch claude/days-off-one-time-alerts-exov6s, from main: days off for places and one-time alerts, asked
   for by a tester. Admins only, like alerts.

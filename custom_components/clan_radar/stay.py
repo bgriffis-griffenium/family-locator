@@ -20,6 +20,8 @@ KMH_TO_MPH = 0.621371
 SPOT_M = 150        # away from saved places: this close to where they arrived is still the same place
 ACC_MAX_M = 200     # ...plus how unsure the phone is, up to this much
 BLIP_S = 5 * 60     # gone and back within this, without driving: they never left
+GOOD_ACC_M = 50     # readings less sure than this don't say where someone is on their own
+STILL_MPH = 3       # slower than this counts as parked, not moving
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +69,7 @@ class StayTracker:
         self._before: Stay | None = None  # where they were just before, in case this turns out to be a blip
         self._left = 0                    # when they were first seen somewhere else
         self._drove = False               # they've been at driving speed since then: really left
+        self._doubt: dict[str, Any] | None = None  # one rough reading somewhere else, waiting for a second
 
     def add(self, p: dict[str, Any], zones: Iterable[Zone]) -> None:
         zone, tst = zone_at(p, zones), int(p["tst"])
@@ -76,7 +79,21 @@ class StayTracker:
             return
         if cur is not None and self._same(cur, p, zone, driving):
             cur.last = tst
+            self._doubt = None  # readings agree with the stay again: the rough one was nothing
             return
+        if cur is not None and (p.get("acc") is None or (p.get("acc") or 0) > GOOD_ACC_M) \
+                and (p.get("vel") or 0) * KMH_TO_MPH < STILL_MPH \
+                and not (before is not None and self._same(before, p, zone, driving)):
+            # One rough, still reading never ends a stay: a parked phone's first fix as it wakes can be a
+            # cell/wifi-scan guess kilometres off with a zero speed, home again within seconds (#233). A real
+            # departure is a burst: it ends the stay when a second rough reading also lands somewhere else, or
+            # as soon as any reading is sure or moving. One that fits where they were before is no doubt at all:
+            # it's a homecoming, and the blip logic below decides.
+            if self._doubt is None or tst == self._doubt["tst"]:
+                self._doubt = p
+                cur.last = tst  # the stay is still current; the tracker has seen through this reading
+                return
+        self._doubt = None
         self._drove = self._drove or driving
         recent = before is not None and tst - self._left <= BLIP_S
         if recent and not self._drove and self._same(before, p, zone, driving):

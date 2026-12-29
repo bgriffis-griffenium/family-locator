@@ -42,6 +42,30 @@ def test_a_quick_drive_is_really_leaving():
     assert since(pt(0, SCHOOL), pt(3000, SCHOOL, 600, mph=30), pt(3200, SCHOOL)) == 3200
 
 
+def test_one_rough_still_reading_far_away_is_not_leaving():
+    """#233: a parked phone's first fix as it wakes can be a cell/wifi-scan guess miles off with a zero speed.
+    One alone never ends the stay; the homecoming seconds later is simply nothing happening."""
+    far = (HOME[0] + 0.03, HOME[1])   # over 3 km away
+    seq = [pt(0, HOME), pt(3000, HOME), pt(3060, far, acc=500), pt(3090, HOME, acc=12)]
+    assert since(*seq) == 0
+    # and with no homecoming at all, one rough guess still isn't a departure
+    assert since(pt(0, HOME), pt(3060, far, acc=500)) == 0
+
+
+def test_two_rough_readings_away_are_a_departure():
+    """The corroborated case: a real departure is a burst — the second rough reading ends the stay."""
+    far = (HOME[0] + 0.03, HOME[1])
+    seq = [pt(0, HOME), pt(3060, far, acc=400), pt(3090, far, north=300, acc=300), pt(3300, far, north=400, acc=15)]
+    assert since(*seq) != 0
+
+
+def test_moving_or_sure_evidence_ends_the_stay_at_once():
+    """Corroboration is only for rough, still readings: speed or a sure fix needs no second opinion."""
+    far = (HOME[0] + 0.03, HOME[1])
+    assert since(pt(0, HOME), pt(3060, far, acc=500, mph=30)) != 0     # moving, however rough
+    assert since(pt(0, HOME), pt(3060, far, acc=12)) != 0              # sure, however still
+
+
 def test_gps_blips_dont_start_it_over():
     assert since(pt(0, SCHOOL), pt(3000, SCHOOL, 900), pt(3030, SCHOOL, 400), pt(3100, SCHOOL)) == 0
     # Just outside a saved place, and once in a while an unsure fix that counts as inside.

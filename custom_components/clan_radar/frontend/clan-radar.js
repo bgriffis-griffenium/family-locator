@@ -1,8 +1,8 @@
-// Marauder’s Map card v2.29.33  https://github.com/hurrell87/Clan-Radar
+// Marauder’s Map card v2.29.34  https://github.com/hurrell87/Clan-Radar
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
-  const CARD_VER = '2.29.33';
+  const CARD_VER = '2.29.34';
   const WEB_PORTAL = ['/relay/account','/account'].includes(location.pathname);
   const ASSET_ROOT = WEB_PORTAL ? location.pathname + '/assets' : '/clan_radar_static';
   // Served by the integration itself (no CDN): works without internet access to unpkg and can't be swapped out.
@@ -25,7 +25,7 @@
   const ISSUES_URL = 'https://github.com/hurrell87/Clan-Radar/issues';
   const RELEASES_URL = 'https://github.com/hurrell87/Clan-Radar/releases';
   const IDLE_REFRAME_MS = 60000;   // how long the map is left alone before it centers everyone again
-  const NEW_VERSION = '0.9.8.22';
+  const NEW_VERSION = '0.9.8.23';
   const NEW_IN = [
     "Days off for a place, like school holidays: its \u201cHasn't arrived\u201d alerts stay quiet then and start again by themselves. Tap Saved places, Edit next to the place, then Days off.",
     'An alert that goes off just once, then removes itself, also at a spot that isn\u2019t a saved place, like an airport. In New alert, pick Just once under How often.',
@@ -102,6 +102,7 @@
     ['Still "not allowed" after turning it on', 'Newer OwnTracks for iPhone (26.2.3 and later) turns Allow external configuration off again after an update. Check it is still on, also turn on Remote configuration if you see it, then open the setup link again.'],
   ];
   const FIXED = [
+    ['0.9.8.23', ['Someone parked at home could show as away for a second or two when their phone woke after a quiet spell, so "left home" alerts could go off. One rough location on its own is now held back.']],
     ['0.9.8.21', ['The name of a phone or tracker could show twice, for example under Source. It\u2019s there once now.']],
     ['0.9.8.20', ['Someone with more than one tracker could show as home when they\u2019re out, with no way to see which tracker was used. Source now names it, like \u201cSource: Tile \u00b7 House keys\u201d.',
       'Someone shows as home but isn\u2019t? If Source names a tracker that stays at home, take it off them in Home Assistant: Settings \u2192 People, tap them, remove that tracker and tap Save.',

@@ -5,6 +5,21 @@
   during a pause is saved, also when the phone sends it later. An admin can allow a particular kid.
 - Paused people show as "Location paused" with no pin. Their tracker has no position, so Home Assistant says neither home nor away.
 
+## 0.9.8.23
+> [!CAUTION]
+> **🛑 Make a Home Assistant backup before you update:** Settings → System → Backups → Back up now. Coming from 0.9.1 or older?
+> Follow the [update steps](https://github.com/hurrell87/Clan-Radar/blob/main/docs/updating.md) and don't uninstall first.
+
+- **Fixed: a parked phone could set off "left home" alerts for a second or two (#233).** A phone in battery saver can go quiet for
+  a while, then wake with one rough location far from home before it gets a good fix. Home Assistant took that one reading and
+  marked the person as away, so automations for leaving home fired. Clan Radar now holds back one rough, still location while
+  someone is parked. The move shows as soon as the phone is moving, has a good fix, or sends a second location in the same place.
+- **Good to know:** a real departure whose first reading is rough and still can take one more reading (usually a few seconds) to
+  show. A departure with any speed or a good fix shows at once, as before.
+- Nothing changes for phones that aren't parked with a rough wake-up reading.
+
+**What to do:** nothing. Update, restart Home Assistant and open the map.
+
 ## 0.9.8.22
 > [!CAUTION]
 > **🛑 Make a Home Assistant backup before you update:** Settings → System → Backups → Back up now. Coming from 0.9.1 or older?

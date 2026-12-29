@@ -46,10 +46,20 @@ def test_the_mornings_rough_readings_dont_move_the_pin():
     assert off_by(spot) < 5
 
 
-def test_a_rough_reading_that_cant_be_here_is_shown():
+def test_a_rough_reading_that_cant_be_here_is_shown_once_corroborated():
+    """Until 0.9.9b30 one rough reading far away ended the pin's anchor at once, so a phone's coarse wakeup fix
+    flipped the zone for a second and fired false "left home" alerts (#233). Now one alone never does: speed or a
+    second agreeing reading is what a real departure looks like."""
     home = at_home()
     far = pt(400, acc=80, tst=home[-1]["tst"] + 60)
-    assert spots.parked_spot(home + [far], far, 0) is None   # the caller then shows that reading
+    # one rough reading alone: the stay's evidence outweighs it
+    assert spots.parked_spot(home + [far], far, 0) is not None
+    # a second rough reading somewhere else too: a real departure is a burst, and the pin goes with it
+    far2 = pt(430, acc=90, tst=far["tst"] + 30)
+    assert spots.parked_spot(home + [far, far2], far2, 0) is None
+    # and speed is its own evidence, however rough the fix: moving is leaving
+    moving = {**far, "vel": 20}
+    assert spots.parked_spot(home + [moving], moving, 0) is None
 
 
 def test_two_sure_readings_somewhere_else_move_it():
@@ -150,3 +160,41 @@ async def test_late_sure_readings_count_for_the_pin(hass):
     await fl._add_point("sam", pt(44, acc=59, tst=now - 5))
     await fl._refresh_stays()
     assert abs(off_by(fl.pin("sam"))) < 5
+
+async def test_the_wakeup_garbage_fix_doesnt_flip_the_zone(hass):
+    """The real case (Dec 28, 2026): a parked Android in battery-saver dozes, reporting a hello about every
+    half hour. When it wakes, the first fix is a coarse cell/wifi-scan guess (500-600 m sure, 2.2 km away,
+    velocity zero), then GPS converges back home within half a minute. Three times in one day the pin jumped
+    for 1-3 seconds, the zone flipped, and "she left" messages went out while she never moved.
+    One rough reading, however far, is not a departure: a real one is a burst of readings with rising speed."""
+    fl = await _setup(hass)
+    hass.states.async_set("zone.home", "0", {"latitude": LAT, "longitude": LON, "radius": 155, "passive": False})
+    now = int(time.time())
+    # the day so far: hellos about every half hour, each a sure reading within a few metres of the house
+    for i, acc in enumerate([13, 15, 18, 16, 13]):
+        await fl._add_point("sam", pt(8 - i * 2, acc=acc, tst=now - 5 * 3600 + i * 1800))
+    # the phone wakes at 12:50: the coarse guess, far away, not moving
+    garbage = pt(2200, acc=500, vel=0, tst=now - 30)
+    await fl._add_point("sam", garbage)
+    async_dispatcher_send(hass, SIGNAL_MEMBER_UPDATED.format("sam"))
+    await hass.async_block_till_done()
+    st, off = await _pin(hass)
+    assert abs(off) < 30, f"pin jumped {off:.0f} m on one coarse vel=0 fix"
+    assert st.state == "home", "the zone flipped while she sat at home"
+    # and half a minute later the sure readings are back: nothing changed, nothing to recover from
+    await fl._add_point("sam", pt(7, acc=13, tst=now - 5))
+    await fl._add_point("sam", pt(-3, acc=22, tst=now))
+    async_dispatcher_send(hass, SIGNAL_MEMBER_UPDATED.format("sam"))
+    await hass.async_block_till_done()
+    st, off = await _pin(hass)
+    assert abs(off) < 30 and st.state == "home"
+
+
+def test_one_coarse_zero_speed_reading_is_not_a_departure():
+    """The pure pin math of the same morning: many sure readings at home, half an hour quiet, then one
+    500 m-sure zero-velocity guess 2.2 km away. The stay's evidence outweighs it."""
+    home = at_home(step=1800)   # the hello cadence of a dozing phone
+    garbage = pt(2200, acc=500, vel=0, tst=home[-1]["tst"] + 1500)
+    spot = spots.parked_spot(home + [garbage], garbage, 0)
+    assert spot is not None and off_by(spot) < 30, "one coarse reading ended the stay's evidence"
+
