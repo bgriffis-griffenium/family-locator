@@ -1,8 +1,8 @@
-// Marauder’s Map card v2.29.34  https://github.com/hurrell87/Clan-Radar
+// Marauder’s Map card v2.29.35  https://github.com/hurrell87/Clan-Radar
 // custom:people-map-card -> live family map (Map / Satellite / 3D), trips, alerts, saved places, phones
 (() => {
   const ML_VER = '4.7.1';
-  const CARD_VER = '2.29.34';
+  const CARD_VER = '2.29.35';
   const WEB_PORTAL = ['/relay/account','/account'].includes(location.pathname);
   const ASSET_ROOT = WEB_PORTAL ? location.pathname + '/assets' : '/clan_radar_static';
   // Served by the integration itself (no CDN): works without internet access to unpkg and can't be swapped out.
@@ -3249,6 +3249,18 @@
     }
 
     // The Check in button: above the People list, or on your own trips page.
+    // SOS: your own, two taps so a pocket can't send it. Stays as "I'm OK" for an hour afterwards.
+    _sosButtonHtml(pid) {
+      if (WEB_PORTAL) return '';
+      const mine = (this._ci && this._ci.members) || [];
+      const mid = (pid ? this._membersForPid(pid).filter((m) => mine.includes(m)) : mine)[0];
+      if (!mid) return '';
+      const m = (this._fl || []).find((x) => x.id === mid) || {};
+      const btn = (act, style, icon, label) => `<div class="row ci-row"><button class="btn small" data-act="${act}" data-id="${esc(mid)}" style="${style}"><ha-icon icon="${icon}"></ha-icon>${label}</button></div>`;
+      if (m.sos) return btn('sos-ok', 'background:#2e9d5b', 'mdi:check', tr("I'm OK (cancel SOS)"));
+      return btn('sos', 'background:#d32f2f', 'mdi:alarm-light-outline', this._confirm === 'sos:' + mid ? tr('Tap again to send SOS') : tr('SOS'));
+    }
+
     _ciButtonHtml(pid) {
       if (this._config?.hide_check_in === true) return '';
       const mine = (this._ci && this._ci.members) || [];
@@ -3279,6 +3291,16 @@
 
     async _ciAct(act, el) {
       if (act === 'ci-open') return this._openCheckin(el.dataset.mid || null);
+      if (act === 'sos' && this._confirm !== 'sos:' + el.dataset.id) { this._confirm = 'sos:' + el.dataset.id; this._sig = ''; return this._update(); }
+      if (act === 'sos' || act === 'sos-ok') {
+        this._confirm = null;
+        this._hass.callWS({ type: 'clan_radar/sos', member: el.dataset.id, ok: act === 'sos-ok' }).then((r) => {
+          this._flash = act === 'sos-ok' ? tr('Your family was told you are OK.')
+            : r.sent ? tr('SOS sent to {n} phone(s).', { n: r.sent }) : tr('SOS reached no phone. Call for help directly.');
+          this._homeRefresh();
+        }).catch((e) => { this._flash = tr("SOS wasn't sent: {err}. Call for help directly.", { err: ((e && e.message) || e) }); this._sig = ''; this._update(); });
+        return;
+      }
       if (act !== 'ci-phone' && act !== 'ci-stop') return;
       // One save at a time: the switches are disabled until it's done, so taps can't race each other.
       if (!this._ci || this._ciSaving) return;
@@ -3969,6 +3991,7 @@
 
     _ruleText(m) {
       const who = this._whoText(m), place = m.spot ? m.spot.name : this._zoneName(m.zone);
+      if (m.type === 'low_battery') return tr('{who}: phone battery below {level}%', { who, level: m.level || 20 });
       if (m.type === 'speeding') return tr(peopleOf(m).length > 1 ? '{who} are speeding' : '{who} is speeding', { who });
       if (peopleOf(m).length > 1) {
         if (m.type === 'arrive') return tr('{who} arrive at {place}', { who, place });
@@ -4256,7 +4279,18 @@
       const conditions = [];
       let mode = 'single', tag = id;
       const vars = { cr_rule: r };
-      if (r.type === 'speeding') {
+      if (r.type === 'low_battery') {
+        // The battery sensors belong to their phones on the map, not to their Home Assistant person.
+        const sensors = people.map((p) => { const mid = this._flMemberOf(p); if (!mid) throw new Error(tr('{name} has no phone on the map, so there is no battery to watch.', { name: this._first(p) })); return 'sensor.clan_radar_' + mid + '_battery_level'; });
+        const level = +(r.level || 20);
+        triggers = [{ trigger: 'numeric_state', entity_id: sensors, below: level }];
+        // Not right after a restart, and not while it is charging.
+        conditions.push({ condition: 'template', value_template: "{{ not trigger.get('from_state') or trigger.get('from_state').state not in ['unknown', 'unavailable'] }}" });
+        conditions.push({ condition: 'template', value_template: "{{ not (trigger.get('entity_id') and state_attr(trigger.get('entity_id'), 'charging')) }}" });
+        const evWho = one ? who : trigWho;
+        msg = tr("{who}'s phone battery is below {level}%", { who: evWho, level });
+        mode = 'queued';
+      } else if (r.type === 'speeding') {
         // Fired by Marauder’s Map once per speeding stretch (see "How speeding is checked" in ⋮ → Settings).
         triggers = [{ trigger: 'event', event_type: 'clan_radar_driving_event', event_data: { kind: 'speeding' } }];
         // Read the event's data defensively: a manual test run (Run actions) has no event (#46).
@@ -4355,14 +4389,14 @@
 
     _alertFormHtml() {
       const f = this._form, h = this._hass, phones = this._myPhones(), once = f.often === 'once';
-      const types = [['not_left', tr("Hasn't left a place by a certain time")], ['not_arrived', tr("Hasn't arrived at a place by a certain time")], ['arrive', tr('Arrives at a place')], ['leave', tr('Leaves a place')], ['arrive_leave', tr('Arrives at or leaves a place')], ['speeding', tr('Is speeding')]].filter(([v]) => !once || v === 'arrive' || v === 'leave');
+      const types = [['not_left', tr("Hasn't left a place by a certain time")], ['not_arrived', tr("Hasn't arrived at a place by a certain time")], ['arrive', tr('Arrives at a place')], ['leave', tr('Leaves a place')], ['arrive_leave', tr('Arrives at or leaves a place')], ['speeding', tr('Is speeding')], ['low_battery', tr('Has a low phone battery')]].filter(([v]) => !once || v === 'arrive' || v === 'leave');
       const zones = this._zones();
-      const spdg = f.type === 'speeding';
+      const spdg = f.type === 'speeding', batt = f.type === 'low_battery', noPlace = spdg || batt;
       const family = this._familyPhones();
       const box = (p, label) => `<label class="chk"><input type="checkbox" name="notify" value="${esc(p.svc)}" ${f.notify.includes(p.svc) ? 'checked' : ''}>${esc(label)}</label>`;
       // One alert for every place. Not for "hasn't left by": that needs one place to look at.
       const anyOk = ANY_TYPES.includes(f.type) && !once;
-      if (f.zone === ANY_PLACE && !anyOk && !spdg) f.zone = (zones.find((z) => z.id !== 'zone.home') || zones[0] || { id: 'zone.home' }).id;
+      if (f.zone === ANY_PLACE && !anyOk && !noPlace) f.zone = (zones.find((z) => z.id !== 'zone.home') || zones[0] || { id: 'zone.home' }).id;
       if (anyOk) zones.unshift({ id: ANY_PLACE, name: tr('Any place') });
       if (once) zones.unshift({ id: 'spot', name: tr('A spot on the map, only for this alert') });
       if (f.zone && !zones.find((z) => z.id === f.zone)) zones.push({ id: f.zone, name: f.zoneLabel || tr('New place') });
@@ -4378,8 +4412,9 @@
         <label class="f">${tr('Alert me when they…')}</label>
         <select class="in" name="type">${types.map(([v, l]) => `<option value="${v}" ${f.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         ${spdg ? `<div class="hint">${tr('You get this when they drive at {speed} or faster for 10 seconds or more, once per stretch of speeding. That speed is set for the whole family in ⋮ → Settings.', { speed: this._speedingText() })}</div>` : ''}
-        <label class="f" ${spdg ? 'style="display:none"' : ''}>${tr('Place')}</label>
-        <div class="row" ${spdg ? 'style="display:none"' : ''}><select class="in" name="zone">${zones.map((z) => `<option value="${esc(z.id)}" ${f.zone === z.id ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</select>${once ? '' : `<button class="btn small ghost" data-act="new-place">${tr('+ New place')}</button>`}</div>
+        ${batt ? `<label class="f">${tr('Alert below')}</label><select class="in" name="level">${[10, 15, 20, 30].map((v) => `<option value="${v}" ${+(f.level || 20) === v ? 'selected' : ''}>${v}%</option>`).join('')}</select>` : ''}
+        <label class="f" ${noPlace ? 'style="display:none"' : ''}>${tr('Place')}</label>
+        <div class="row" ${noPlace ? 'style="display:none"' : ''}><select class="in" name="zone">${zones.map((z) => `<option value="${esc(z.id)}" ${f.zone === z.id ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</select>${once ? '' : `<button class="btn small ghost" data-act="new-place">${tr('+ New place')}</button>`}</div>
         ${once ? this._onceFormHtml() : ''}
         ${anyOk && f.zone === ANY_PLACE ? `<div class="hint">${tr('One alert for every saved place, also ones you add later.')}</div>` : ''}
         ${timed ? `<label class="f">${tr('By this time')}</label><input class="in" type="time" name="time" value="${esc(f.time)}">` : ''}
@@ -4758,7 +4793,7 @@
         const m = r && r.cfg.variables && r.cfg.variables.cr_rule;
         if (!m) return;
         const subs = subsOf(m);
-        this._form = { kind: 'alert', editId: r.id, owner: m.owner, open: m.open, subs, people: peopleOf(m).slice(), type: m.type, zone: m.zone || 'zone.home',
+        this._form = { kind: 'alert', editId: r.id, owner: m.owner, open: m.open, subs, people: peopleOf(m).slice(), type: m.type, level: m.level, zone: m.zone || 'zone.home',
           time: m.time || '07:30', days: (m.days || []).slice(), notify: [...new Set(Object.values(subs).flat())] };
         return this._showForm();
       }
@@ -5160,7 +5195,7 @@
         const id = f.editId || 'cr_' + Date.now();
         const ppl = this._persons.filter((p) => f.people.includes(p)).concat(f.people.filter((p) => !this._persons.includes(p)));
         const subs = this._alertSubs(f.notify, f.subs);
-        const rule = { owner: f.editId ? f.owner : h.user.id, person: ppl[0], people: ppl, open: f.editId && f.open ? f.open : (location.pathname || '/').split('?')[0], type: f.type, zone: f.type === 'speeding' ? null : f.zone, time: timed ? f.time : null, days: DAYS.filter((d) => f.days.includes(d)), subs };
+        const rule = { owner: f.editId ? f.owner : h.user.id, person: ppl[0], people: ppl, open: f.editId && f.open ? f.open : (location.pathname || '/').split('?')[0], type: f.type, zone: f.type === 'speeding' || f.type === 'low_battery' ? null : f.zone, level: f.type === 'low_battery' ? +(f.level || 20) : undefined, time: timed ? f.time : null, days: DAYS.filter((d) => f.days.includes(d)), subs };
         try {
           const cfg = this._ruleAutomation(id, rule);
           await h.callApi('POST', 'config/automation/config/' + id, cfg);
@@ -5415,7 +5450,7 @@
         if (this._flash && !this._flashT) this._flashT = setTimeout(() => { this._flash = null; this._flashT = null; this._sig = ''; this._update(); }, 10000);
         const hol = this._holiday();
         const greet = hol ? `<div class="xmasline hol-${hol}">${hol === 'newyear' ? '🎉' : hol === 'valentine' ? '💘' : '🎄'} <span>${hol === 'newyear' ? tr('Happy New Year from Marauder’s Map!') : hol === 'valentine' ? tr("Happy Valentine's Day from Marauder’s Map!") : tr('Happy Holidays from Marauder’s Map!')}</span><button class="lnk" data-act="holiday-off">${tr('Turn off')}</button></div>` : '';
-        side.innerHTML = this._downBanner() + this._updateBanner() + greet + this._ciButtonHtml() + `<div class="sec people-heading">${tr('People')}</div>${this._peopleHtml()}${admin ? this._hiddenHtml() : ''}`
+        side.innerHTML = this._downBanner() + this._updateBanner() + greet + this._sosButtonHtml() + this._ciButtonHtml() + `<div class="sec people-heading">${tr('People')}</div>${this._peopleHtml()}${admin ? this._hiddenHtml() : ''}`
           + (this._flash ? `<div class="msg flashmsg">${esc(this._flash)}</div>` : '')
           + (admin ? this._foldHtml('openAlerts', tr('Alerts'), this._alertsSum(), () => {
             const others = this._rulesHtml('others');
@@ -6037,6 +6072,7 @@
       const first = String(a.friendly_name || pid).split(' ')[0];
       let html = `<button class="allback"><ha-icon icon="mdi:chevron-left"></ha-icon>${tr('Everyone')}</button>
         <div class="tphead">${this._avatar(pid, true)}<div><div class="nm">${tr("{name}'s trips", { name: esc(first) })}</div><div class="sub">${tn(trips.length, '{n} trip', '{n} trips')} · ${dist(total)} · ${range}</div></div></div>`
+        + this._sosButtonHtml(pid)
         + this._ciButtonHtml(pid)
         + (this._flMemberOf(pid) && this._canHist(pid) ? `<div class="row"><button class="btn small" data-act="drv-open" data-id="${esc(this._flMemberOf(pid))}" data-back="${esc(pid)}"><ha-icon icon="mdi:steering"></ha-icon>${tr('Driving report')}</button></div>` : '')
         + this._homeBoxHtml(pid)

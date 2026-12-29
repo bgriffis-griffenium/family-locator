@@ -196,6 +196,16 @@
           "description": "Only needed if your login is linked to more than one person in Marauder’s Map."
         }
       }
+    },
+    "sos": {
+      "name": "SOS",
+      "description": "Ask the family for help: a loud alert to the other adults' phones with where you are. Runs for whoever presses it. It does not call emergency services.",
+      "fields": {
+        "member": {
+          "name": "Member",
+          "description": "Only needed if your login is linked to more than one person."
+        }
+      }
     }
   },
   "issues": {

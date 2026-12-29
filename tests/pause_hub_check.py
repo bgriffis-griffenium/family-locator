@@ -1,4 +1,4 @@
-# Runs hub.py's pause paths with Home Assistant stubbed out: python3 tests/pause_hub_check.py
+# Runs hub.py's pause and SOS paths with Home Assistant stubbed out: python3 tests/pause_hub_check.py
 import sys, types, asyncio, time, importlib.abc, importlib.machinery
 from unittest.mock import MagicMock, AsyncMock
 class Any_(types.ModuleType):
@@ -53,4 +53,34 @@ async def main():
     assert not fl.hidden(mid)
     assert any(c.get('lat') == 3.0 for c in fl._reply('o'))
     print('OK - hub pause paths')
+    await sos_paths()
+
+async def sos_paths():
+    from cr import sos, checkin
+    calls = []
+    async def call(domain, svc, data, **k): calls.append((svc, data['title']))
+    fl.hass = MagicMock(); fl.hass.services.async_call = call
+    admin = types.SimpleNamespace(id='wife', is_admin=True, is_active=True, system_generated=False)
+    fl.hass.auth.async_get_users = AsyncMock(return_value=[admin])
+    fl.sos, fl.sos_sent = {}, {}
+    fl.is_kid = lambda m: False
+    fl._companion = lambda m: (None,)
+    fl.pin = lambda m: {'lat': 3.0, 'lon': 4.0}
+    fl.open_card = lambda: {}
+    fl.clock = lambda t: '3:00 PM'
+    checkin.resolve_member = lambda f, u, m=None: mid
+    checkin.owned_phones = lambda f, uid, by_hook=None: [{'svc': 'mobile_app_' + uid}]
+    checkin.owner_user_id = lambda f, m: None
+    me = types.SimpleNamespace(id='brian')
+    await fl.async_pause(mid, 'indefinite')
+    r = await sos.async_send(fl, me, mid)
+    assert r == {'sent': 1, 'again': False} and calls[0][0] == 'mobile_app_wife', (r, calls)
+    assert not pause.active(fl.members[mid]), 'SOS ends the pause'
+    assert (await sos.async_send(fl, me, mid))['again'] and len(calls) == 1, 'a second tap rings nobody again'
+    assert sos.active(fl, mid)
+    await sos.async_ok(fl, me, mid)
+    assert len(calls) == 2 and not sos.active(fl, mid)
+    fl.hass.auth.async_get_users = AsyncMock(return_value=[])
+    assert (await sos.async_send(fl, me, mid))['sent'] == 0, 'say so when nobody can be reached'
+    print('OK - SOS')
 asyncio.run(main())

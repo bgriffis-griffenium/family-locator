@@ -11,7 +11,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from . import access, checkin, days_off, driving, geocoder, home_updates, one_time, pause, spots, valhalla, walks
+from . import access, checkin, days_off, driving, geocoder, home_updates, one_time, pause, sos, spots, valhalla, walks
 from .addresses import NotReachable
 from .const import (
     CONF_PRIVATE_MODE, CONF_SPEEDING_MPH, DOMAIN, INVITE_HOURS, SIGNAL_MEMBER_UPDATED, SOURCE_FINDMY, SOURCE_OWNTRACKS,
@@ -30,7 +30,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
         ws_access_list, ws_access_set, ws_hidden_set, ws_color_set, ws_things_set, ws_sources, ws_set_source, ws_set_app_backup, ws_findmy_link, ws_findmy_stop,
         ws_settings_set, ws_home_updates_set, ws_walks_set, ws_places_set, ws_address_set, ws_geocode, ws_roads_match, ws_roads_home, ws_roads_route,
         ws_home_set, ws_travel_set, ws_travel_end, ws_checkin, ws_checkins, ws_checkin_subs,
-        ws_pause, ws_pause_allow,
+        ws_pause, ws_pause_allow, ws_sos,
         ws_days_off_set, ws_days_off_remove, ws_one_time_set, ws_one_time_phones, ws_one_time_remove,
     ):
         websocket_api.async_register_command(hass, cmd)
@@ -1007,3 +1007,27 @@ async def ws_pause_allow(hass: HomeAssistant, connection, msg: dict[str, Any]) -
         return connection.send_error(msg["id"], "not_found", "Unknown member")
     await fl.async_allow_pause(msg["member"], msg["allowed"])
     connection.send_result(msg["id"], {"allowed": msg["allowed"]})
+
+
+# ---------- SOS (sos.py) ----------
+@websocket_api.websocket_command({
+    vol.Required("type"): "clan_radar/sos",
+    vol.Required("member"): str,
+    vol.Optional("ok", default=False): bool,  # True: the all-clear
+})
+@websocket_api.async_response
+async def ws_sos(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    fl = _fl(hass)
+    if fl is None:
+        return _not_ready(connection, msg)
+    if not _active(connection):
+        return _not_allowed(connection, msg)
+    try:
+        if msg["ok"]:
+            await sos.async_ok(fl, connection.user, msg["member"])
+            result = {}
+        else:
+            result = await sos.async_send(fl, connection.user, msg["member"])
+    except checkin.Refused as err:
+        return _refused(connection, msg, err)
+    connection.send_result(msg["id"], result)

@@ -19,7 +19,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.service import async_register_admin_service
 
-from . import checkin, i18n
+from . import checkin, i18n, sos
 from .const import DOMAIN, NAME, OLD_NAME, WATCH_DEFAULT_MINUTES
 from .hub import ClanRadar
 from .migrate import (
@@ -35,7 +35,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 # The map card ships inside the integration and loads on every dashboard by itself:
 # no manual dashboard resource needed. Bump CARD_VERSION when the card changes so browsers reload it.
 CARD_URL = "/clan_radar_static/clan-radar.js"
-CARD_VERSION = "2.29.34"
+CARD_VERSION = "2.29.35"
 # The map library (MapLibre GL 4.7.1, BSD-3 licence) ships with the integration instead of coming from a CDN.
 # The card asks for it with its version in the URL, so browsers may cache these files for a long time.
 FRONTEND = Path(__file__).parent / "frontend"
@@ -106,6 +106,19 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         member = call.data.get("member")
         place = checkin.clean_place(call.data.get("place"))  # blank or spaces: "where the map has me", as described
         await checkin.async_check_in(fl, user, checkin.member_from_action(fl, member) if member else None, place)
+
+    async def _sos(call: ServiceCall) -> None:
+        """SOS from whoever pressed the button, also from a watch (sos.py)."""
+        fl: ClanRadar | None = hass.data.get(DOMAIN)
+        if not fl:
+            raise ServiceValidationError("Marauder’s Map isn't set up yet.")
+        user = await checkin.async_active_user(hass, call.context.user_id)
+        member = call.data.get("member")
+        result = await sos.async_send(fl, user, checkin.member_from_action(fl, member) if member else None)
+        if not result["sent"]:
+            raise ServiceValidationError("SOS reached no phone. Call for help directly.")
+
+    hass.services.async_register(DOMAIN, "sos", _sos, schema=vol.Schema({vol.Optional("member"): cv.string}))
 
     # Anyone can call it, but only for themselves (see checkin.py).
     hass.services.async_register(

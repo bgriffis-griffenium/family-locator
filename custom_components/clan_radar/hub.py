@@ -36,7 +36,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import IntegrationNotLoaded, async_get_loaded_integration
 from homeassistant.util import dt as dt_util, slugify
 
-from . import access, days_off, driving, home_updates, import_otr, movement, pause, valhalla, walks
+from . import access, days_off, driving, home_updates, import_otr, movement, pause, sos, valhalla, walks
 from .access import async_grandfather
 from .const import (
     APP_MOVED_M,
@@ -178,6 +178,8 @@ class ClanRadar:
         self._behind: dict[str, tuple[bool, bool, int]] = {}  # sending late points? recorded in live mode? newest point
         self._cfg_at: dict[str, float] = {}
         self.watch_until: dict[str, float] = {}
+        self.sos: dict[str, float] = {}  # open SOS calls (sos.py): when, and to how many phones
+        self.sos_sent: dict[str, int] = {}
         self._zone_sync: dict[str, ZoneSync] = {}  # HA zones -> OwnTracks regions
         self._rechecked: dict[str, float] = {}   # when we last woke the phone's Home Assistant app
         self._contact: dict[str, float] = {}  # OwnTracks on the phone last sent anything at all, a position or not
@@ -2459,6 +2461,7 @@ class ClanRadar:
         running = pause.active(m)
         info["pause"] = {"until": running["until"]} if running else None
         info["pause_ok"] = bool(m.get("pause_ok"))
+        info["sos"] = sos.active(self, mid)
         if p and not self.hidden(mid):
             info["last"] = {k: p.get(k) for k in ("tst", "lat", "lon", "acc", "vel", "batt", "bs", "conn", "backfilled")}
             info["spot"] = self.spot(mid)

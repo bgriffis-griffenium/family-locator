@@ -1,5 +1,11 @@
 # Changelog
 
+## Our fork: SOS and low battery alerts
+- **SOS** button on the map (two taps): a loud alert with your location to the other adults and Home Assistant admins who have the
+  Home Assistant app. Also the `clan_radar.sos` action, for a watch or dashboard button. "I'm OK" sends the all-clear. It ends a
+  location pause. It does not call emergency services.
+- New alert type: **Has a low phone battery** (below 10, 15, 20 or 30%).
+
 ## Our fork: Pause my location
 - Adults can pause their own location from their page on the map: 1 hour, until tomorrow, or until turned back on. Nothing taken
   during a pause is saved, also when the phone sends it later. An admin can allow a particular kid.

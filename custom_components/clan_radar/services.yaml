@@ -42,6 +42,15 @@ import_owntracks:
         number:
           min: 1
           max: 3650
+sos:
+  fields:
+    member:
+      example: device_tracker.clan_radar_sam
+      selector:
+        entity:
+          filter:
+            integration: clan_radar
+            domain: device_tracker
 check_in:
   fields:
     place:
